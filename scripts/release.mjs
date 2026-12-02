@@ -70,6 +70,8 @@ export function loadReleaseKey(keyPath, expectedPublicKey) {
  * (the Intel Mac's DMG as 'darwin-x64'). dmg / macX64 / win / linux: { sha256, size } of the files as they will be
  * uploaded (named dmgAssetName(version) / dmgAssetName(version, 'x64') / winAssetName / linuxAssetName – the AppImage).
  */
+export const CODE_SIGNING_FOOTER = 'Windows: [Code signing policy](https://souldew.app/code-signing.html)';
+
 export function buildFeed({ version, notes, repo, dmg, macX64 = null, win = null, linux = null, minVersion = null, pubDate = new Date().toISOString() }) {
   const base = `https://github.com/${repo}/releases/download/v${version}`;
   const feed = validateFeed({
@@ -217,7 +219,9 @@ Apps built from now on only install updates signed with this key.`);
     verifyFeedSignature(JSON.parse(JSON.stringify(clean)), signing.publicKey); // exactly what the apps will do
   }
   writeFileSync(join(out, 'latest.json'), JSON.stringify(clean, null, 2) + '\n');
-  writeFileSync(join(out, 'notes.md'), notes + '\n');
+  // The GitHub release page links the code signing policy (SignPath Foundation asks for it on download pages);
+  // the in-app notes (latest.json) stay without it.
+  writeFileSync(join(out, 'notes.md'), notes + '\n\n' + CODE_SIGNING_FOOTER + '\n');
 
   const feedUrl = feedUrlFrom({ ...pkg.updates, repo });
   const assets = [mac, macX64, win, linux, debPkg].filter(Boolean);

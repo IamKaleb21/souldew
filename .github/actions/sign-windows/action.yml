@@ -1,0 +1,125 @@
+name: Sign the Windows build (SignPath) and build the installer
+description: >
+  Signs souldew's own programs in dist/win-unpacked through SignPath, builds the NSIS installer from the signed app and
+  signs the installer too. Without an API token nothing is signed and the installer is built unsigned, as before.
+
+# Free code signing provided by SignPath.io, certificate by SignPath Foundation (site/code-signing.html).
+# What is signed: souldew.exe, retrohost.exe, linkhost.exe, ctrhost.exe (built from this repository) and the installer.
+# Upstream libraries in the package (Electron's DLLs, the libretro cores, the Java runtime) are left as they are.
+# SignPath side: project "souldew", artifact configurations "app-files" and "installer" (both a ZIP, because a GitHub
+# artifact is one). The release-signing policy waits for a person to approve each request – up to an hour here.
+
+inputs:
+  api-token:
+    description: SignPath API token of the CI user (secrets.SIGNPATH_API_TOKEN). Empty → build unsigned.
+    required: false
+    default: ''
+  signing-policy:
+    description: test-signing (test certificate, no approval) or release-signing (SignPath Foundation certificate)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: souldew's own programs, for signing
+      if: inputs.api-token != ''
+      shell: bash
+      run: |
+        rm -rf signpath && mkdir -p signpath/app-unsigned
+        cp dist/win-unpacked/souldew.exe \
+           dist/win-unpacked/resources/tools/native/win32-x64/retrohost.exe \
+           dist/win-unpacked/resources/tools/native/win32-x64/linkhost.exe \
+           dist/win-unpacked/resources/tools/ctr/win32-x64/ctrhost.exe \
+           signpath/app-unsigned/
+        ls -l signpath/app-unsigned
+
+    - name: Upload them (SignPath fetches the artifact from GitHub)
+      id: app-unsigned
+      if: inputs.api-token != ''
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: signpath-app-unsigned
+        path: signpath/app-unsigned/
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 3
+
+    - name: Sign them
+      if: inputs.api-token != ''
+      uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: b62660a5-7fb9-4a93-a7d3-1833edb44fd8
+        project-slug: souldew
+        signing-policy-slug: ${{ inputs.signing-policy }}
+        artifact-configuration-slug: app-files
+        github-artifact-id: ${{ steps.app-unsigned.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 3600
+        output-artifact-directory: signpath/app-signed
+
+    - name: The signed programs back into the app
+      if: inputs.api-token != ''
+      shell: pwsh
+      run: |
+        $dest = @{
+          'souldew.exe'   = 'dist/win-unpacked'
+          'retrohost.exe' = 'dist/win-unpacked/resources/tools/native/win32-x64'
+          'linkhost.exe'  = 'dist/win-unpacked/resources/tools/native/win32-x64'
+          'ctrhost.exe'   = 'dist/win-unpacked/resources/tools/ctr/win32-x64'
+        }
+        foreach ($name in $dest.Keys) {
+          $signed = Join-Path 'signpath/app-signed' $name
+          $sig = Get-AuthenticodeSignature $signed
+          if (-not $sig.SignerCertificate) { throw "$name came back without a signature" }
+          Copy-Item $signed (Join-Path $dest[$name] $name) -Force
+          "{0}: {1} ({2})" -f $name, $sig.SignerCertificate.Subject, $sig.Status
+        }
+
+    - name: Build the installer from the (signed) app
+      shell: bash
+      env:
+        CSC_IDENTITY_AUTO_DISCOVERY: 'false' # electron-builder signs nothing itself – SignPath does
+      run: npx electron-builder --win nsis --x64 --prepackaged dist/win-unpacked --publish never
+
+    - name: Upload the installer for signing
+      id: installer-unsigned
+      if: inputs.api-token != ''
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: signpath-installer-unsigned
+        path: dist/souldew-*-win-x64-setup.exe
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 3
+
+    - name: Sign the installer
+      if: inputs.api-token != ''
+      uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: b62660a5-7fb9-4a93-a7d3-1833edb44fd8
+        project-slug: souldew
+        signing-policy-slug: ${{ inputs.signing-policy }}
+        artifact-configuration-slug: installer
+        github-artifact-id: ${{ steps.installer-unsigned.outputs.artifact-id }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: 3600
+        output-artifact-directory: signpath/installer-signed
+
+    - name: The signed installer in place of the unsigned one
+      if: inputs.api-token != ''
+      shell: pwsh
+      run: |
+        $v = node -p "require('./package.json').version"
+        $name = "souldew-$v-win-x64-setup.exe"
+        $signed = Join-Path 'signpath/installer-signed' $name
+        $sig = Get-AuthenticodeSignature $signed
+        if (-not $sig.SignerCertificate) { throw "$name came back without a signature" }
+        Copy-Item $signed (Join-Path 'dist' $name) -Force
+        "{0}: {1} ({2})" -f $name, $sig.SignerCertificate.Subject, $sig.Status
+
+    - name: Unsigned build (no SignPath token)
+      if: inputs.api-token == ''
+      shell: bash
+      run: echo "::notice::SIGNPATH_API_TOKEN is not set – the Windows installer is unsigned"

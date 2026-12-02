@@ -3,7 +3,8 @@ name: Windows build
 # Builds the Windows installer (NSIS, x64) and checks that it really works: the unpacked app starts, its server
 # answers, the bundled Java runs the randomizer; the installer installs silently, the installed app starts, the
 # uninstaller removes it; and the one-click emulator downloads (melonDS zip, mGBA 7z) install through the app. The installer is kept
-# as an Actions artifact (unsigned – see README › Windows).
+# as an Actions artifact – signed with SignPath's TEST certificate when SIGNPATH_API_TOKEN is set (checks the signing
+# pipeline; Windows doesn't trust that certificate), unsigned otherwise.
 
 on:
   workflow_dispatch:
@@ -32,7 +33,10 @@ jobs:
     name: Build & smoke-test the Windows app
     needs: [ctr, native]
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # SignPath's action reads this job and downloads the uploaded artifacts
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -70,10 +74,17 @@ jobs:
           node scripts/build-native.mjs --check
           node --test --test-timeout=120000 test/native.test.mjs
 
-      - name: Build the installer
+      - name: Build the app (unpacked)
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # no code signing certificate
-        run: npx electron-builder --win nsis --x64 --publish never
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # electron-builder signs nothing itself – SignPath does (next step)
+        run: npx electron-builder --win dir --x64 --publish never
+
+      # Signs souldew's own programs, builds the installer from the signed app and signs the installer – here with
+      # SignPath's test certificate (test-signing: no approval). Without SIGNPATH_API_TOKEN: unsigned installer.
+      - uses: ./.github/actions/sign-windows
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          signing-policy: test-signing
 
       - name: Installer exists under its release name
         shell: pwsh

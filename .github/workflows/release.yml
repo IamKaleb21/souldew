@@ -44,7 +44,10 @@ jobs:
     name: Build the Windows installer
     needs: [ctr, native]
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 150 # the release-signing requests wait for a person's approval (two, up to an hour each)
+    permissions:
+      contents: read
+      actions: read # SignPath's action reads this job and downloads the uploaded artifacts
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -79,12 +82,18 @@ jobs:
           name: native-win32-x64
           path: tools/native/win32-x64
       - run: node scripts/build-native.mjs --check
-      - name: Build the installer
+      - name: Build the app (unpacked)
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # unsigned (no certificate) – README explains SmartScreen
-        run: npx electron-builder --win nsis --x64 --publish never
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # electron-builder signs nothing itself – SignPath does (next steps)
+        run: npx electron-builder --win dir --x64 --publish never
       - name: Smoke test
         run: node scripts/smoke-app.mjs dist/win-unpacked/souldew.exe
+      # Signs souldew's own programs, builds the installer from the signed app and signs the installer
+      # (SignPath, release-signing: each request is approved by hand). Without SIGNPATH_API_TOKEN: unsigned installer.
+      - uses: ./.github/actions/sign-windows
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          signing-policy: release-signing
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
@@ -210,10 +219,10 @@ jobs:
             [ -f "$dmg" ] && echo "::warning::SLS_RELEASE_KEY is not set – the feed can't be signed, creating a draft instead"
             node --input-type=module -e "
               import { readFileSync, writeFileSync } from 'node:fs';
-              const { changelogSection } = await import('./scripts/release.mjs');
+              const { changelogSection, CODE_SIGNING_FOOTER } = await import('./scripts/release.mjs');
               const notes = changelogSection(readFileSync('CHANGELOG.md', 'utf8'), process.env.VERSION);
               if (notes == null) { console.error('CHANGELOG.md has no ## ' + process.env.VERSION + ' section'); process.exit(1); }
-              writeFileSync('notes.md', notes + '\n');"
+              writeFileSync('notes.md', notes + '\n\n' + CODE_SIGNING_FOOTER + '\n');"
             gh release create "v$VERSION" "$exe" "$appimage" "$deb" --draft --repo "$GITHUB_REPOSITORY" --title "souldew $VERSION" --notes-file notes.md --verify-tag
             {
               echo "### Draft release v$VERSION created (Windows installer + Linux packages)"

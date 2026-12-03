@@ -289,7 +289,7 @@ export function ReportDialog({ target = 'message', refId, userId, preview = null
       <fieldset class="hb-reasons"><legend class="sr-only">${t('hub.rep.why', 'What’s wrong with it?')}</legend>
         ${REPORT_REASONS().map(([id, label, hint], i) => html`<label class=${`hb-reason ${reason === id ? 'on' : ''}`}>
           <input type="radio" name="hb-report-reason" value=${id} checked=${reason === id} data-pad-first=${i === 0 ? '' : undefined} onChange=${() => setReason(id)} />
-          <span>${label}</span>${hint && html`<small>${hint}</small>`}</label>`)}
+          <span class="hb-reason-text"><span>${label}</span>${hint && html`<small>${hint}</small>`}</span></label>`)}
       </fieldset>
       <input type="text" maxlength="280" value=${note} placeholder=${t('hub.rep.note', 'Anything the mods should know? (optional)')} aria-label=${t('hub.rep.noteLabel', 'Note for the moderators')} onInput=${(e) => setNote(e.target.value)} />
       <p class="small muted">${t('hub.rep.next', 'The souldew mod team sees it, what came right before it and what you picked. {name} never sees who reported. If they take it down, {name} gets the reason and can appeal.', { name: who })}

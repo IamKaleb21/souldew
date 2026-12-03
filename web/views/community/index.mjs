@@ -142,8 +142,8 @@ export function CommunityView() {
   let body;
   if (!acct.known) body = html`<${HubState} />`;
   else if (!signedIn) body = tab === 'templates' ? html`<${TemplatesTab} params=${p} signedIn=${false} me=${null} />` : html`<${SignedOut} />`;
-  else if (me.loading && !me.data) body = html`<${HubState} />`;
   else if (me.error && !me.data) body = html`<${HubState} kind=${hubTrouble(me.error) === 'offline' ? 'offline' : 'error'} error=${me.error} onRetry=${me.reload} />`;
+  else if (!me.data) body = html`<${HubState} />`; // loading – also the moment right after signing in, before the first answer
   else if (setupStep(me.data.settings) || p.setup === '1') {
     return html`<div class="community hb-page">${head}<${Onboarding} me=${me.data} onDone=${(next) => { me.setData(next); if (p.setup) navigate('community', { tab }); }} /></div>`;
   } else {

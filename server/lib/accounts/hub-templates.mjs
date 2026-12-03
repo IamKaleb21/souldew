@@ -25,9 +25,10 @@ const notFound = () => httpError(404, 'Template not found', 'acct', { code: 'not
 
 /**
  * file: where the local templates are kept; call(path, opts): an authorized call of the service (throws the page's
- * error); signedIn(): is anybody signed in; accountId(): who; service: the base URL (avatars); now.
+ * error); signedIn(): is anybody signed in; accountId(): who; service: the base URL (avatars); now; appVersion: this
+ * app's version – a new template is marked with it, and every answer carries it (the page applies templates by it).
  */
-export function createTemplates({ file, call, signedIn, accountId, service = null, now = Date.now }) {
+export function createTemplates({ file, call, signedIn, accountId, service = null, now = Date.now, appVersion = '0.0.0' }) {
   let state = null;
   let syncing = null;
 
@@ -134,7 +135,7 @@ export function createTemplates({ file, call, signedIn, accountId, service = nul
   }
 
   async function create(b) {
-    const body = templateBody(b);
+    const body = templateBody({ ...b, app_version: appVersion });
     if (!signedIn()) return { template: newLocal({ ...body, visibility: 'private' }) };
     try {
       const r = await call(hubPath('/templates'), { method: 'POST', json: body });
@@ -200,6 +201,7 @@ export function createTemplates({ file, call, signedIn, accountId, service = nul
     syncUp, list, get, create, patch, remove, action,
     /** index.mjs: the routes (signed in or not). */
     routes(route, readJson) {
+      const withVersion = (p) => p.then((r) => ({ ...r, app_version: appVersion }));
       route('GET', '/hub/templates', (req, m, url) => {
         const p = url?.searchParams;
         const f = {
@@ -207,13 +209,13 @@ export function createTemplates({ file, call, signedIn, accountId, service = nul
           game_id: /^[a-z0-9-]{1,48}$/.test(p?.get('game_id') || '') ? p.get('game_id') : undefined,
           mode: oneOf(p?.get('mode'), ['soullink', 'nuzlocke', 'any'], undefined),
         };
-        return list(oneOf(p?.get('scope'), SCOPES, 'mine'), f);
+        return withVersion(list(oneOf(p?.get('scope'), SCOPES, 'mine'), f));
       });
-      route('GET', `/hub/templates/(${ID})`, (req, m) => get(m[1]));
+      route('GET', `/hub/templates/(${ID})`, (req, m) => withVersion(get(m[1])));
       route('POST', '/hub/templates', async (req) => create(await readJson(req)));
       route('PATCH', `/hub/templates/(${ID})`, async (req, m) => patch(m[1], await readJson(req)));
       route('DELETE', `/hub/templates/(${ID})`, (req, m) => remove(m[1]));
-      route('POST', `/hub/templates/(${ID})/(duplicate|save|update-copy|use)`, async (req, m) => action(m[1], m[2], await readJson(req)));
+      route('POST', `/hub/templates/(${ID})/(duplicate|save|update-copy|use)`, async (req, m) => withVersion(action(m[1], m[2], await readJson(req))));
     },
   };
 }

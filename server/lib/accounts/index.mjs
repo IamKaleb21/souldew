@@ -31,6 +31,7 @@ import { DATA_DIR, DEV, SHARED_DIR } from '../paths.mjs';
 import { runDir } from '../build.mjs';
 import { catalog as gameCatalog } from '../library.mjs';
 import { runDigests, unlockedAchievements } from '../trophies.mjs';
+import { souldewVersion } from '../liveruns.mjs';
 
 const ID = '[A-Za-z0-9_-]{3,64}';
 const BODY_LIMIT = 64 * 1024;
@@ -1007,7 +1008,7 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
     file: join(hubDir, 'hub-auto.json'), call, hubMe, signedIn: () => session.signedIn, accountId, now,
     digests: src.digests || runDigests, readRun: src.readRun, trophies: src.trophies || unlockedAchievements, gameOf: src.gameOf, speciesName: src.speciesName,
   });
-  const templates = createTemplates({ file: join(hubDir, 'hub-templates.json'), call, signedIn: () => session.signedIn, accountId, service, now });
+  const templates = createTemplates({ file: join(hubDir, 'hub-templates.json'), call, signedIn: () => session.signedIn, accountId, service, now, appVersion: souldewVersion() });
   templates.routes(route, readJson);
   hubRoutes({ route, signedIn, call, readJson, service, hubMe, auto: hubAuto });
   // the wizard notes which template and weekly challenge a new run started from (posted with the run when it ends)

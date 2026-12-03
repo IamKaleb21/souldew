@@ -89,6 +89,8 @@ test('signed out: the hub asks nothing, the templates stay on this computer', as
   assert.deepEqual(dup.keys, { dupes: 'off' });
   const list = (await a.get('/api/account/hub/templates')).body;
   assert.equal(list.local, true);
+  assert.match(list.app_version, /^\d+\.\d+\.\d+$/, 'the page applies templates by this app’s version');
+  assert.equal(made.body.template.app_version, list.app_version, 'a new template is marked with it');
   assert.deepEqual(list.templates.map((t) => t.name).sort(), ['Classic duo v2', 'Copy']);
   // sharing needs the account
   assert.equal((await quiet(() => a.patch(`/api/account/hub/templates/${id}`, { visibility: 'public' }))).status, 401);
@@ -185,7 +187,7 @@ test('answers are rebuilt: no foreign links, file names, odd numbers or unknown 
   assert.equal(run.secret, undefined);
   assert.equal(run.owner.name, 'Robin');
   assert.match(run.owner.avatar || '', /^\/api\/account\/avatar\?/, 'avatars through this server');
-  assert.equal(hub.log.at(-1).query.mode, 'all', 'an unknown filter goes out as its default');
+  assert.equal(hub.log.filter((l) => l.path.endsWith('/runs')).at(-1).query.mode, 'all', 'an unknown filter goes out as its default');
   await a.post('/api/account/logout');
 });
 
@@ -211,11 +213,11 @@ test('bodies are checked before they leave; reports carry the hub target', async
   // the settings: a whitelisted body, the answer cleaned
   const me = (await a.put('/api/account/hub/me', { wall: 'public', feed: true, extra: 'x' })).body;
   assert.equal(me.settings.wall, 'public');
-  assert.deepEqual(Object.keys(hub.log.at(-1).body).sort(), ['feed', 'wall']);
+  assert.deepEqual(Object.keys(hub.log.filter((l) => l.method === 'PUT' && l.path === '/v1/hub/me').at(-1).body).sort(), ['feed', 'wall']);
   // a lobby: what goes out has the contract's fields only
   const lobby = (await a.post('/api/account/hub/lobbies', { title: '  Emerald tonight  ', game: 'Emerald – robin.gba', game_id: 'pokemon-emerald', mode: 'soullink', seats: 2, langs: ['en', 'de'], tz_offset: 60, style: 'chill',
     rules: { template_id: 't_abc', keys: { dupes: 'both', 'x y': 1 }, modes: [] }, host: 'kim', rules_text: 'No legendaries\nFun' })).body.lobby;
-  const sent = hub.log.at(-1).body;
+  const sent = hub.log.filter((l) => l.method === 'POST' && l.path === '/v1/hub/lobbies').at(-1).body;
   assert.equal(sent.title, 'Emerald tonight');
   assert.equal(sent.game, 'Emerald', 'no file names');
   assert.equal(sent.host, undefined);

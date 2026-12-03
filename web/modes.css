@@ -113,6 +113,9 @@ button.mm-run-chip:hover { border-color: var(--edge-hi); }
 .mm-most { margin-top: 8px; color: var(--warn-ink); }
 .mm-line { margin: 0; }
 .mm-blame-card { display: grid; gap: 12px; margin-top: 4px; }
+/* in the run-over notice (a centred column): the full width, so the players sit side by side */
+.run-over .mm-blame-card { justify-self: stretch; text-align: start; }
+.run-over .mm-blame-card .mm-line { text-align: center; }
 .mm-blame-card .mm-head svg { color: var(--ink-2); --mi-accent: var(--warn); }
 
 @media (prefers-reduced-motion: reduce) { .mm-chev, .mm-result, .mm-ico, .wheel .wseg.win { transition: none; } }

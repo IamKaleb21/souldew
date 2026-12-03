@@ -74,6 +74,18 @@ export function gameLabel(gameId, fallback = '') {
   return g ? shortGameName(g.title) : (fallback || '');
 }
 
+/**
+ * A sentence with some words in bold: rich('{who} beat {game}', { who: 'Lou', game: 'Platinum' }) → the text with the
+ * values as <b>. The template is translated, the values are text (never HTML).
+ */
+export function rich(template, vars = {}) {
+  return String(template).split(/(\{\w+\})/).filter((x) => x !== '').map((part) => {
+    const m = /^\{(\w+)\}$/.exec(part);
+    if (!m || vars[m[1]] === undefined || vars[m[1]] === null) return part;
+    return html`<b>${String(vars[m[1]])}</b>`;
+  });
+}
+
 /** "via Discord" and friends. */
 export const DiscordTag = ({ text }) => html`<span class="hb-discord"><${Icon} name="discord" size=${11} />${text || t('hub.viaDiscord', 'via Discord')}</span>`;
 
@@ -161,9 +173,10 @@ export function ReactionMark({ r }) {
 
 /**
  * The reaction pills under a run, a message, a comment or a feed entry: counted ones and mine, and "+" for the rest.
+ * only / always: limit to some reactions / show some at 0 (the graveyard's F).
  * Toggling is optimistic; the server's answer ({ reactions, my_reactions }) goes to onChange.
  */
-export function ReactionBar({ kind, id, reactions = {}, mine = [], onChange, add = true, readOnly = false }) {
+export function ReactionBar({ kind, id, reactions = {}, mine = [], onChange, add = true, readOnly = false, only = null, always = [] }) {
   const { toast } = useApp() || {};
   const [state, setState] = useState({ reactions, my_reactions: mine });
   const [picking, setPicking] = useState(false);
@@ -190,8 +203,9 @@ export function ReactionBar({ kind, id, reactions = {}, mine = [], onChange, add
       busy.current = false;
     }
   };
-  const shown = shownReactions(state.reactions, state.my_reactions);
-  const rest = REACTIONS.filter((r) => !shown.includes(r));
+  // only: just these (the graveyard: F); always: shown even at 0 (a grave's "F" to start with)
+  const shown = REACTIONS.filter((r) => (shownReactions(state.reactions, state.my_reactions).includes(r) || always.includes(r)) && (!only || only.includes(r)));
+  const rest = REACTIONS.filter((r) => !shown.includes(r) && (!only || only.includes(r)));
   return html`<div class="hb-reacts" role="group" aria-label=${t('hub.react.group', 'Reactions')}>
     ${shown.map((r) => {
       const on = state.my_reactions.includes(r);

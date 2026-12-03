@@ -155,6 +155,18 @@ export function isTonight(iso, now = new Date()) {
   return d >= new Date(now.getTime() - 3 * 3600000) && d <= end;
 }
 
+/** Time left until `iso`: "4 d 6 h", "5 h 20 min", "a few minutes" – or '' when it's over. */
+export function endsIn(iso, now = Date.now()) {
+  const ms = Date.parse(iso) - now;
+  if (!(ms > 0)) return '';
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  if (d) return t('hub.dh', '{d} d {h} h', { d, h });
+  if (h) return t('hub.hmin', '{h} h {m} min', { h, m: min % 60 });
+  return min > 5 ? t('hub.min', '{m} min', { m: min }) : t('hub.fewMin', 'a few minutes');
+}
+
 /** A mode's name. */
 export const modeName = (m) => ({ soullink: t('nav.soullink', 'SoulLink'), nuzlocke: t('nav.nuzlocke', 'Nuzlocke'), together: t('hub.mode.together', 'Play together'), any: t('hub.mode.any', 'SoulLink or Nuzlocke') }[m] || '');
 

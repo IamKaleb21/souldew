@@ -33,7 +33,7 @@ const idq = (v) => (typeof v === 'string' && new RegExp(`^${ID}$`).test(v) ? v :
  * The hub's settings for this account (GET /v1/hub/me), shared with the automatic posting: { get(force), set(me),
  * clear() }. A failure keeps the last known one (offline: nothing new gets posted anyway).
  */
-export function createHubMe({ call, now = Date.now }) {
+export function createHubMe({ call, now = Date.now, service = null }) {
   let me = null;
   let at = 0;
   let loading = null;
@@ -41,7 +41,7 @@ export function createHubMe({ call, now = Date.now }) {
     async get(force = false) {
       if (!force && me && now() - at < ME_TTL) return me;
       loading ||= call(hubPath('/me')).then((r) => {
-        me = cleanHubMe(r);
+        me = cleanHubMe(r, service);
         at = now();
         return me;
       }).finally(() => { loading = null; });
@@ -74,7 +74,7 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
   // §1 settings
   H('GET', '/me', async () => hubMe.get(true));
   H('PUT', '/me', async (req) => {
-    const me = cleanHubMe(await call(hubPath('/me'), { method: 'PUT', json: hubMeBody(await readJson(req)) }));
+    const me = cleanHubMe(await call(hubPath('/me'), { method: 'PUT', json: hubMeBody(await readJson(req)) }), service);
     hubMe.set(me);
     auto?.settingsChanged(me);
     return me;

@@ -43,7 +43,21 @@ export function lines(v, max, n) {
 export const DISCORD_LINK = /^https:\/\/discord\.com\/channels\/\d{15,22}\/\d{15,22}(\/\d{15,22})?$/;
 const discordUrl = (v) => (typeof v === 'string' && DISCORD_LINK.test(v) ? v : null);
 /** A public web profile (§11): https://souldew.app/u/<handle>. */
-const profileUrl = (v) => (typeof v === 'string' && /^https:\/\/souldew\.app\/u\/[a-z0-9_.-]{2,32}$/.test(v) ? v : null);
+/**
+ * The public profile page (§11): on souldew.app, on the accounts Worker itself (its default until souldew.app/u points
+ * there) or – a local test Worker – on the service this app talks to. Anything else is dropped.
+ */
+function profileUrl(v, service) {
+  if (typeof v !== 'string') return null;
+  const m = /^(https:\/\/(?:accounts\.)?souldew\.app|https?:\/\/[^/]+)\/u\/[a-z0-9_.-]{2,32}$/.exec(v);
+  if (!m) return null;
+  if (/^https:\/\/(?:accounts\.)?souldew\.app$/.test(m[1])) return v;
+  try {
+    return service && new URL(service).origin === m[1] ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 export function cleanReactions(v) {
   const o = obj(v);
@@ -204,7 +218,7 @@ export function cleanLobby(v, service) {
     game: cleanText(o.game, 60), game_id: gameId(o.game_id), mode: oneOf(o.mode, RUN_MODES, 'soullink'), seats: int(o.seats, 2, 4) ?? 2, taken: n0(o.taken, 4),
     members: arr(o.members, 4).map((u) => card(u, service)).filter(Boolean), langs: langs(o.langs), tz_offset: int(o.tz_offset, -720, 840) ?? 0,
     style: oneOf(o.style, ['chill', 'hardcore'], 'chill'), start_at: iso(o.start_at), repeat_days: days(o.repeat_days), schedule_text: cleanText(o.schedule_text, 100),
-    rules: cleanRules(o.rules), rules_text: lines(o.rules_text, 300, 6), state: oneOf(o.state, ['open', 'full', 'closed', 'expired'], 'open'),
+    rules: cleanRules(o.rules), rules_text: lines(o.rules_text, 300, 6), state: oneOf(o.state, ['open', 'full', 'closed', 'expired', 'held'], 'open'), held: bool(o.held),
     discord_url: discordUrl(o.discord_url), reliability: rel && rel.total >= rel.finished ? rel : null, mine: bool(o.mine), joined: bool(o.joined), at: iso(o.at),
   };
 }
@@ -271,7 +285,7 @@ export function cleanLive(v, service, detail = false) {
 }
 
 /** GET/PUT /v1/hub/me (§1). */
-export function cleanHubMe(v) {
+export function cleanHubMe(v, service = null) {
   const o = obj(v);
   const s = obj(o.settings);
   return {
@@ -280,7 +294,7 @@ export function cleanHubMe(v) {
       feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
     },
     discord_linked: bool(o.discord_linked), posting: posting(o.posting), new_account_until: iso(o.new_account_until), notices_unseen: n0(o.notices_unseen, 9999),
-    profile_url: profileUrl(o.profile_url),
+    profile_url: profileUrl(o.profile_url, service),
   };
 }
 export const hubReady = (me) => !!me?.settings?.age_band && me.settings.rules_accepted === true;
@@ -292,9 +306,9 @@ export function cleanNotices(v) {
       const n = obj(x);
       const nid = cleanId(n.id);
       return nid ? {
-        id: nid, at: iso(n.at), action: cleanText(n.action, 40), target: { kind: cleanText(obj(n.target).kind, 20), excerpt: cleanText(obj(n.target).excerpt, 200) },
+        id: nid, at: iso(n.at), action: cleanText(n.action, 40), by: oneOf(n.by, ['automatic', 'moderator']), target: { kind: cleanText(obj(n.target).kind, 20), excerpt: cleanText(obj(n.target).excerpt, 200) },
         reason_code: cleanText(n.reason_code, 40), reason: lines(n.reason, 500, 6),
-        appeal_url: typeof n.appeal_url === 'string' && /^https:\/\/souldew\.app\/[A-Za-z0-9/_?=&.-]{0,200}$/.test(n.appeal_url) ? n.appeal_url : null, seen: bool(n.seen),
+        appeal_url: typeof n.appeal_url === 'string' && /^https:\/\/souldew\.app\/[A-Za-z0-9/_?=&.-]{0,200}(?:#[A-Za-z0-9_-]{1,40})?$/.test(n.appeal_url) ? n.appeal_url : null, seen: bool(n.seen),
       } : null;
     }).filter(Boolean),
     unseen: n0(o.unseen, 9999),

@@ -241,3 +241,45 @@ test('bodies are checked before they leave; reports carry the hub target', async
   assert.equal((await a.post('/api/account/reports', { userId: robin.id, reason: 'impersonation' })).status, 200);
   await a.post('/api/account/logout');
 });
+
+test('moderation answers keep what the page needs: who decided, the appeal link, held lobbies, a Discord lobby’s link', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin);
+  hub.notices = [
+    { id: 'n_1', at: '2026-12-01T10:00:00Z', action: 'held', by: 'automatic', target: { kind: 'message', excerpt: 'hi' }, reason_code: 'new_account', reason: 'New accounts are checked first.', appeal_url: 'https://souldew.app/hub-rules.html#appeal', seen: false },
+    { id: 'n_2', at: '2026-12-01T11:00:00Z', action: 'removed', by: 'robot overlord', target: { kind: 'comment', excerpt: 'x' }, reason_code: 'spam', reason: 'Spam', appeal_url: 'https://evil.example/#appeal', seen: true },
+    { id: 'n_3', at: '2026-12-01T12:00:00Z', action: 'removed', by: 'moderator', target: { kind: 'comment', excerpt: 'y' }, reason_code: 'spam', reason: 'Spam', appeal_url: 'https://souldew.app/hub-rules.html#a b', seen: true },
+  ];
+  const n = (await a.get('/api/account/hub/notices')).body;
+  assert.deepEqual(n.notices.map((x) => [x.by, x.appeal_url]), [['automatic', 'https://souldew.app/hub-rules.html#appeal'], [null, null], ['moderator', null]]);
+  assert.equal(n.unseen, 1);
+  // a held lobby (only its host gets it): its state and the flag
+  hub.lobbies.set('l_held', { id: 'l_held', source: 'app', host: null, title: 'Late night Emerald', game: 'Emerald', game_id: 'pokemon-emerald', mode: 'soullink', seats: 2, taken: 1, langs: ['en'], state: 'held', held: true, at: '2026-12-01T12:00:00Z' });
+  const l = (await a.get('/api/account/hub/lobbies/l_held')).body.lobby;
+  assert.equal(l.state, 'held');
+  assert.equal(l.held, true);
+  hub.lobbies.get('l_held').state = 'sleeping';
+  assert.equal((await a.get('/api/account/hub/lobbies/l_held')).body.lobby.state, 'open', 'an unknown state → open');
+  // a Discord lobby is joined on Discord: its link comes through (a Discord channel link only)
+  hub.fail.set('POST /v1/hub/lobbies/l_disc/join', { status: 409, code: 'discord_lobby', extra: { url: 'https://discord.com/channels/123456789012345678/223456789012345678' } });
+  const j = await a.post('/api/account/hub/lobbies/l_disc/join');
+  assert.equal(j.status, 409);
+  assert.equal(j.body.vars.code, 'discord_lobby');
+  assert.equal(j.body.vars.url, 'https://discord.com/channels/123456789012345678/223456789012345678');
+  hub.fail.set('POST /v1/hub/lobbies/l_disc/join', { status: 409, code: 'discord_lobby', extra: { url: 'https://evil.example/channels/1/2' } });
+  assert.equal((await a.post('/api/account/hub/lobbies/l_disc/join')).body.vars.url, undefined);
+  await a.post('/api/account/logout');
+});
+
+test('the public profile link: souldew.app, the accounts Worker, or the service this app talks to – nothing else', async () => {
+  const { cleanHubMe } = await import('../server/lib/accounts/hub-clean.mjs');
+  const url = (u, service = 'https://accounts.souldew.app') => cleanHubMe({ profile_url: u }, service).profile_url;
+  assert.equal(url('https://souldew.app/u/robin'), 'https://souldew.app/u/robin');
+  assert.equal(url('https://accounts.souldew.app/u/robin'), 'https://accounts.souldew.app/u/robin');
+  assert.equal(url('http://127.0.0.1:8788/u/robin', 'http://127.0.0.1:8788'), 'http://127.0.0.1:8788/u/robin');
+  assert.equal(url('http://127.0.0.1:8788/u/robin'), null, 'another origin than the service');
+  assert.equal(url('https://evil.example/u/robin'), null);
+  assert.equal(url('https://souldew.app/u/robin?x=1'), null);
+  assert.equal(url('javascript:alert(1)'), null);
+});

@@ -11,7 +11,7 @@ export function attachFakeHub(fake) {
     settings: new Map(), // user id → settings
     runs: [], events: [], live: new Map(), trophies: new Map(), templates: new Map(), lobbies: new Map(), log: [],
     challenge: null,
-    /** the next answer of a path ({ status, code }) – once */
+    /** the next answer of a path ({ status, code, extra? }) – once */
     fail: new Map(),
   };
   const settingsOf = (uid) => {
@@ -28,7 +28,7 @@ export function attachFakeHub(fake) {
     const f = hub.fail.get(`${req.method} ${path}`);
     if (f) {
       hub.fail.delete(`${req.method} ${path}`);
-      err(f.status, f.code);
+      err(f.status, f.code, f.extra);
       return true;
     }
     const s = settingsOf(u.id);
@@ -128,6 +128,11 @@ export function attachFakeHub(fake) {
       hub.lobbies.set(l.id, l);
       return json(201, { lobby: { ...l, mine: true, joined: true } }) || true;
     }
+    if ((m = /^\/v1\/hub\/lobbies\/([^/]+)$/.exec(path)) && req.method === 'GET') {
+      const l = hub.lobbies.get(m[1]);
+      return l ? json(200, { lobby: l }) || true : err(404, 'not_found') || true;
+    }
+    if (path === '/v1/hub/notices' && req.method === 'GET') return json(200, { notices: hub.notices || [], unseen: (hub.notices || []).filter((n) => !n.seen).length }) || true;
     if ((m = /^\/v1\/hub\/lobbies\/([^/]+)\/join$/.exec(path)) && req.method === 'POST') {
       const l = hub.lobbies.get(m[1]);
       if (!l) return err(404, 'not_found') || true;

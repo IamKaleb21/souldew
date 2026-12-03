@@ -70,6 +70,8 @@ async function readJson(req) {
 
 /** A message on Discord (§14 "Find a SoulLink partner"): the only links the app opens from those answers. */
 export const DISCORD_MESSAGE = /^https:\/\/discord\.com\/channels\/\d{15,22}\/\d{15,22}\/\d{15,22}$/;
+/** A Discord channel or thread (a lobby's post on the partner channel). */
+const DISCORD_CHANNEL = /^https:\/\/discord\.com\/channels\/\d{15,22}\/\d{15,22}$/;
 
 /** A service answer that isn't a success → the error the page gets: { error, code: 'acct', vars: { code, field, retryAfter } }. */
 function serviceError(r) {
@@ -80,8 +82,8 @@ function serviceError(r) {
   if (typeof e.field === 'string' && /^[a-z_.]{1,40}$/.test(e.field)) vars.field = e.field;
   if (Number.isFinite(e.retry_after)) vars.retryAfter = Math.max(1, Math.ceil(e.retry_after));
   if (typeof e.reason === 'string') vars.reason = cleanText(e.reason, 80);
-  // §14: an open partner post's link (lfg_active)
-  if (typeof e.url === 'string' && DISCORD_MESSAGE.test(e.url)) vars.url = e.url;
+  // §14: an open partner post's link (lfg_active); hub §6: a Discord lobby is answered there (discord_lobby)
+  if (typeof e.url === 'string' && (DISCORD_MESSAGE.test(e.url) || (vars.code === 'discord_lobby' && DISCORD_CHANNEL.test(e.url)))) vars.url = e.url;
   return httpError(r.status >= 400 && r.status < 600 ? r.status : 502, `Account service: ${vars.code}`, 'acct', vars);
 }
 
@@ -1002,7 +1004,7 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
   }
 
   // ---- Community Hub (docs/HUB.md): /api/account/hub/* – ./hub.mjs, ./hub-templates.mjs, ./hub-auto.mjs ---------------
-  hubMe = createHubMe({ call, now });
+  hubMe = createHubMe({ call, now, service });
   const src = hubSources || appSources({ runDir, catalog: gameCatalog, sharedDir: SHARED_DIR });
   hubAuto = createHubAuto({
     file: join(hubDir, 'hub-auto.json'), call, hubMe, signedIn: () => session.signedIn, accountId, now,

@@ -140,8 +140,61 @@ For completeness – none of these carry anything about you beyond the request i
 - **“Find a SoulLink partner”, only when you post:** what you type in the form (game, partners, language and time
   zone, when you play, rules) goes through `accounts.souldew.app` to the souldew Discord bot, which posts it in
   #find-a-partner under your Discord name – like the bot's own form on Discord.
+- **Community hub, only once you open it:** `accounts.souldew.app` – see [Community hub](#community-hub).
 - **Discord, only if you set it up:** a Discord webhook you enter for a run, or Live runs (Settings › Discord), which
   post the events you share.
+
+## Community hub
+
+The hub in the desktop app (runs, comments, feed, lobbies, rule templates, live watching, the souldew Discord's
+channels) talks only to `accounts.souldew.app`, through the local server, and only while you are signed in and use it.
+The iPhone app has no hub. The API: the accounts repo's `docs/HUB.md`; the rules and moderation:
+<https://souldew.app/hub-rules.html>; the binding text: privacy policy section 3.8 / Datenschutzerklärung 6.1.
+
+### Before it opens
+
+You give an age band (`13_15` or `16_plus`, self-declared, not checked) and accept the community rules – both stored
+with the time. `under_13` is refused and nothing is stored. With `13_15` nothing can be public (public chronicle,
+public wall and the public web profile are refused).
+
+### What the accounts service stores – only for what you use
+
+| What | When | Kept |
+|------|------|------|
+| Run chronicle: name, game, system, mode, result, times, badges, deaths, team, graveyard (dex, nickname, level, cause, place), rules, friend partners, challenge week | when a run ends, only while the chronicle is on (default off; friends or public) | until you delete the run or the account |
+| Trophy list (achievement ids) | only while the chronicle is on | replaced on each upload; with the account |
+| Comments, reactions | when you write / react | until deleted (by you, the wall's or run's owner, or a moderator) or the account |
+| Feed events (badges, "used your rules") | only while the feed is on (default off) | with the account |
+| Lobbies and members | when you open / join one | closed after the start day or 7 days; with the account |
+| Rule templates (own, saved copies), versions, start/finish/win counts | when you save or share one | until deleted; a shared one others saved stays in their copies as "a former trainer" |
+| Channel messages you write, read markers | when you post (needs a linked Discord account) | with the account; posted to Discord by the bot under your souldew name and picture |
+| Copy of the bridged Discord channels: Discord name, picture, text, attachment names | as Discord members write | 30 days (Discord is the archive); edits and deletes on Discord applied |
+| Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (default off) | latest only; deleted on stop or 5 minutes after the last one |
+| Mutes | when you mute someone | until you unmute / the account |
+| Held items with the classifier verdict | when the filter or the classifier holds a text | until a moderator decides; unreviewed after 24 h → removed |
+| Moderation actions (held/removed/restored/hidden/timeout/expired) with reason (statement of reasons), moderator as keyed hash | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
+| Reports: the item and, for messages, the 5 messages before it | when someone reports | 180 days after they are resolved |
+| DSA web notices: url, reason, explanation, optional email | when someone sends the form on hub-rules.html | while needed to handle and document the notice |
+| Public web profile `souldew.app/u/<handle>` | only `16_plus`, only when switched on (default off) | shown while on |
+
+### The automated check
+
+Messages, comments, lobby and template texts that pass the word filter go to OpenRouter (USA): the text, its kind and
+for messages up to 5 earlier lines – no account id, name or IP. Every request asks for zero-data-retention providers
+only (`provider: { data_collection: "deny", zdr: true }`); default models `deepseek/deepseek-v4.1-flash-1017`, unsure
+texts `anthropic/claude-haiku-5.5`. The model only labels (`ok` / a reason); people decide on held items. Numbers and
+cost: the accounts repo's `docs/HUB-MODERATION.md`.
+
+### Deleting
+
+Every run, comment, message, lobby and template can be deleted on its own; messages you posted are deleted on Discord
+too. Deleting the account deletes all hub data as in the table (messages also on Discord); moderation records and
+reports stay 180 days under a keyed hash. The account's data export includes the hub data.
+
+### Switching it off
+
+In the hub's settings: chronicle, feed and live watching off (default), wall off/friends, public profile off. Off applies to
+what others see at once; delete runs or the account to remove what was stored.
 
 ## The Windows installer
 

@@ -568,10 +568,25 @@ export function templateBody(b, partial = false) {
   return out;
 }
 
+/** A profile report (API.md §7: profile, status, name, other) knows fewer reasons than a hub item's – the closest one. */
+const PROFILE_REASON = { spam: 'spam', harassment: 'harassment', hate: 'hate', impersonation: 'impersonation', inappropriate: 'inappropriate', personal_info: 'inappropriate',
+  sexual: 'inappropriate', violence: 'inappropriate', self_harm: 'inappropriate', piracy: 'other', illegal: 'other', other: 'other' };
+const PROFILE_TARGETS = ['profile', 'status', 'name', 'other'];
+
 export function reportBody(b) {
   const target = oneOf(b.target, REPORT_TARGETS);
   if (!target) throw bad('target');
-  const out = { target, reason: oneOf(b.reason, REPORT_REASONS, 'other') };
+  const reason = oneOf(b.reason, REPORT_REASONS, 'other');
+  if (PROFILE_TARGETS.includes(target)) {
+    // about the person, not an item: no ref_id (the service refuses one), the reason in the profile report's words –
+    // the one picked goes along in the note when it had to be put more broadly
+    if (!cleanId(b.user_id ?? b.ref_id)) throw bad('user_id');
+    const out = { target, reason: PROFILE_REASON[reason], user_id: b.user_id ?? b.ref_id };
+    const note = [PROFILE_REASON[reason] !== reason ? `(${reason})` : '', lines(b.note, 280, 6) || ''].filter(Boolean).join(' ');
+    if (note) out.note = note;
+    return out;
+  }
+  const out = { target, reason };
   if (b.ref_id !== undefined && b.ref_id !== null) {
     if (!cleanId(b.ref_id)) throw bad('ref_id');
     out.ref_id = b.ref_id;

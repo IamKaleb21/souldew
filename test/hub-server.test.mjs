@@ -239,6 +239,11 @@ test('bodies are checked before they leave; reports carry the hub target', async
   assert.equal(sentReport.reason, 'spam');
   // the old profile report still works
   assert.equal((await a.post('/api/account/reports', { userId: robin.id, reason: 'impersonation' })).status, 200);
+  // a profile report from the Community's dialog: about the person – no ref_id, its reason in the profile report's words
+  const pr = await a.post('/api/account/reports', { target: 'profile', refId: robin.id, userId: robin.id, reason: 'personal_info', note: 'posted my address' });
+  assert.equal(pr.status, 200, JSON.stringify(pr.body));
+  const prof = fake.reports.at(-1);
+  assert.deepEqual([prof.target, prof.user_id, prof.ref_id, prof.reason, prof.note], ['profile', robin.id, undefined, 'inappropriate', '(personal_info) posted my address']);
   await a.post('/api/account/logout');
 });
 

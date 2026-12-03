@@ -30,7 +30,7 @@ import { FindPartnerLink } from './findpartner.mjs';
 import { FirstSteps } from './firststeps.mjs';
 import { IntroSaveOption, useIntroSave } from './introsave.mjs';
 import { SHINY_RATES, NORMAL_RATE, MIN_RATE, cleanShiny, shinyOdds, shinyNeedsHigh } from '/shared/shiny.mjs';
-import { applyTemplate, templateFromRules, differsFrom } from '/shared/ruletemplates.mjs';
+import { applyTemplate, templateFromRules, differsFrom, rulesSummary } from '/shared/ruletemplates.mjs';
 import { soulLinkDefaults } from '/shared/hostrules.mjs';
 import { hasClock } from '/shared/clock.mjs';
 import { familyOfGame } from '/shared/savefile.mjs';
@@ -900,7 +900,8 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
       </div>
       ${!solo && Object.values(invited).some(Boolean) && html`<p class="small muted">${t('new.friendsInvited', 'Your friends get the invite in souldew as soon as the run is built.')}</p>`}
       ${!solo && !from && !Object.values(invited).some(Boolean) && html`<${FindPartnerLink} game=${hack?.name || customHack || (game ? gameTitle(game) : rom?.title || '')}
-        partners=${count - 1} rules=${randomize && canRandomize ? 'Randomized' : ''} />`}
+        gameId=${hack?.id || runGameId} partners=${count - 1} mode="soullink"
+        rules=${[randomize && canRandomize ? t('hub.fp.randomized', 'Randomized') : null, ...rulesSummary(templateFromRules(slRules, [], { mode }).keys, [], t)].filter(Boolean).join(', ')} />`}
     </section>
 
     <section class="panel stack">

@@ -4963,5 +4963,6 @@
   "ach.rouletteOut": "Rien ne va plus",
   "ach.rouletteOut.d": "Perdi una run per colpa della roulette hardcore.",
   "ach.bombOut": "Patata bollente",
-  "ach.bombOut.d": "La bomba esplode e mette fine alla tua run."
+  "ach.bombOut.d": "La bomba esplode e mette fine alla tua run.",
+  "err.badDraw": "Questa estrazione non è valida"
 }

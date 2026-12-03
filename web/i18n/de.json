@@ -4963,5 +4963,6 @@
   "ach.rouletteOut": "Rien ne va plus",
   "ach.rouletteOut.d": "Verliere einen Run durchs Hardcore-Roulette.",
   "ach.bombOut": "Heiße Kartoffel",
-  "ach.bombOut.d": "Die Bombe geht hoch und beendet deinen Run."
+  "ach.bombOut.d": "Die Bombe geht hoch und beendet deinen Run.",
+  "err.badDraw": "Diese Ziehung ist ungültig"
 }

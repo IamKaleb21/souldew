@@ -4963,5 +4963,6 @@
   "ach.rouletteOut": "Rien ne va plus",
   "ach.rouletteOut.d": "Perds un run à cause de la roulette hardcore.",
   "ach.bombOut": "Patate chaude",
-  "ach.bombOut.d": "La bombe explose et met fin à ton run."
+  "ach.bombOut.d": "La bombe explose et met fin à ton run.",
+  "err.badDraw": "Ce tirage n’est pas valide"
 }

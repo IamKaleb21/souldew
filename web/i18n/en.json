@@ -978,6 +978,7 @@
   "err.backupGone": "The backup folder is gone – it was moved or deleted.",
   "err.badCommand": "Invalid command",
   "err.badCoverId": "Invalid picture ID",
+  "err.badDraw": "This draw isn’t valid",
   "err.badEmulatorPath": "Invalid emulator path",
   "err.badJson": "Invalid JSON",
   "err.badKey": "Invalid save key",

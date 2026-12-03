@@ -4963,5 +4963,6 @@
   "ach.rouletteOut": "Rien ne va plus",
   "ach.rouletteOut.d": "Pierde una partida por la ruleta hardcore.",
   "ach.bombOut": "Patata caliente",
-  "ach.bombOut.d": "La bomba explota y acaba con tu partida."
+  "ach.bombOut.d": "La bomba explota y acaba con tu partida.",
+  "err.badDraw": "Este sorteo no es válido"
 }

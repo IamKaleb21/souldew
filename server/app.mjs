@@ -25,7 +25,8 @@ import { packFormatState, packMinVersion } from '../shared/runpack.mjs';
 import { okLibraryId } from '../shared/playtogether.mjs';
 import { isHostKey, unsigned } from '../shared/hostrules.mjs';
 import { clockMinutes } from '../shared/clock.mjs';
-import { signRules, isHostComputer } from './lib/hostkey.mjs';
+import { signRules, signDraw, isHostComputer } from './lib/hostkey.mjs';
+import { isDrawKey } from '../shared/modes.mjs';
 import { myRunSlot, setMyRunSlot } from './lib/runme.mjs';
 import { shinyThreshold } from '../shared/shiny.mjs';
 import { buildRun, listRuns, readManifest, writeManifest, runDir, runPack, runSummary, trashRun, checkPack, stripLocalRules, isDiscordWebhook, mergeDocEntries, renamePlayers } from './lib/build.mjs';
@@ -1551,6 +1552,18 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     writeManifest(manifest);
     pushOverlay(m[1]);
     return { rules: signed, host: manifest.host, hostKey: manifest.hostKey };
+  });
+
+  // A random draw of the challenge modes (shared/modes.mjs: the roulette, the bomb, the type lottery, Random link) –
+  // the host's computer draws, this signs it with the run's key like the rules (403 elsewhere). body: { key: the doc
+  // key (draw:…), value, after: the newest doc timestamp the app has seen } → the signed value, written at its `rev`.
+  route('POST', /^\/api\/runs\/([a-f0-9]{8})\/draw$/, async (req, m) => {
+    const manifest = readManifest(m[1]);
+    if (!manifest) throw httpError(404, 'Run not found', 'runNotFound');
+    const body = await readBody(req);
+    const v = body.value;
+    if (!isDrawKey(body.key) || !v || typeof v !== 'object' || Array.isArray(v) || JSON.stringify(v).length > 8000) throw httpError(400, 'Invalid draw', 'badDraw');
+    return { key: body.key, value: signDraw(manifest, body.key, v, { after: Number(body.after) || 0 }) };
   });
 
   route('GET', /^\/api\/runs\/([a-f0-9]{8})\/data\/(p[1-4])$/, (req, m) => {

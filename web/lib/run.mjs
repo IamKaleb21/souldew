@@ -2,7 +2,7 @@
 // (incl. Definitive HG) use a curated route list with level caps, every other game builds its
 // area list on the fly from the catch locations the players report.
 import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, hgssCaps, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from '/shared/routes.mjs';
-import { gen4data, speciesName, pokeapi, giftItemName, itemNameByKey, gameById as catalogGame } from './data.mjs';
+import { gen4data, speciesName, pokeapi, giftItemName, itemNameByKey, gameById as catalogGame, typeLabel } from './data.mjs';
 import { t, currentLang } from './i18n.mjs';
 import { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection } from '/shared/slots.mjs';
 import { gameInfo, cleanGameInfo } from '/shared/playtogether.mjs';
@@ -15,6 +15,7 @@ import { hostSlotOf, canEditRules, SOULLINK_RULE_KEYS } from '/shared/hostrules.
 import { cleanSummary } from '/shared/monstats.mjs';
 import { clockMinutes, clockParts } from '/shared/clock.mjs';
 import { systemGeneration } from '/shared/romid.mjs';
+import { modeState, deathMarks, modeVerdict, withBombCosts, tightCap, unlinkWrites, relinkPending, offTypeTeam, lotteryType, boxedPick, modeOn, bombBlastOf, NEW_MODES, MODE_REASONS, clampBombLives } from '/shared/modes.mjs';
 
 export { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection, DEFAULT_RULES, RULE_PRESETS, NUZLOCKE_RULES, hostSlotOf, canEditRules };
 // Runs from before 1–4 players were always a pair – the default where no slots/manifest are passed.
@@ -258,7 +259,7 @@ function renderMsg(doc, manifest, m) {
   for (const [k, v] of Object.entries(m.vars || {})) {
     vars[k] = v && typeof v === 'object'
       ? v.area !== undefined ? areaName(doc, manifest, v.area) : v.species !== undefined ? speciesName(v.species) : v.money !== undefined ? moneyText(v.money, currentLang())
-        : v.item !== undefined ? itemCount(v)
+        : v.item !== undefined ? itemCount(v) : v.type !== undefined ? typeLabel(v.type)
         : v.key ? renderMsg(doc, manifest, v) : ''
       : v;
   }
@@ -285,6 +286,8 @@ export function feedText(doc, manifest, f) {
 function feedMsg(doc, manifest, entry, id) {
   feed(doc, { ...entry, text: feedText(doc, manifest, entry) }, id);
 }
+/** A log line with a message every player renders in their language (see above) – for web/lib/modes.mjs. */
+export const logLine = feedMsg;
 
 export function feedList(doc, limit = 80) {
   return Object.entries(doc.scan('feed:')).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.at - a.at).slice(0, limit);
@@ -351,21 +354,55 @@ function missedMsg(doc, manifest, area, species) {
  * (the opponent of the battle it fell in), `place` {gen, id, name} (the place sign where it fell – the share card
  * shows it). The boss segment it died in is kept for the stats. In a deathless Nuzlocke the first death ends the run.
  */
-export function markDead(doc, manifest, area, { slot, cause = '', level = null, killer = null, place = null, feedId = undefined } = {}) {
+export function markDead(doc, manifest, area, { slot, cause = '', level = null, killer = null, place = null, feedId = undefined, boss = false, marks: held = null } = {}) {
   if (isTogether(manifest)) return false; // (Play together: nothing ever dies)
   const p = doc.get(`pair:${area}`) || {};
   if (p.state === 'dead') return false;
   const segment = levelCap(doc, manifest, slot || 'p1').boss?.key ?? null;
   const where = place?.name ? { gen: place.gen ?? null, id: place.id ?? null, name: String(place.name).slice(0, 40) } : null;
-  doc.set(`pair:${area}`, { ...p, state: 'dead', diedAt: Date.now(), cause, by: slot, level, killer, segment, ...(where ? { place: where } : {}) });
+  // the challenge modes (shared/modes.mjs deathMarks): the roulette's pick, the bomb's carrier, a boss battle, a Random
+  // link draw still to come – as this computer sees them now; an earlier death's marks (undone since) don't stay
+  const { roulette: _r, bomb: _b, boss: _x, relink: _l, ...rest } = p; // eslint-disable-line no-unused-vars
+  // (`held`: the marks of a death recorded while the game still showed it – as they were when it fell)
+  const marks = Object.fromEntries(Object.entries(held && typeof held === 'object' ? held : deathMarks(modeStateOf(doc, manifest), area, { boss, slot })).filter(([, v]) => v !== null && v !== undefined));
+  doc.set(`pair:${area}`, { ...rest, state: 'dead', diedAt: Date.now(), cause, by: slot, level, killer, segment, ...(where ? { place: where } : {}), ...marks });
   const n = slotsOf(manifest).length;
   const text = n === 1 ? msg('feed.deathSolo', '{area}: the Pokémon died', { area: { area } })
     : n > 2 ? msg('feed.deathGroup', '{area}: the linked group died', { area: { area } })
       : msg('feed.death', '{area}: the pair died', { area: { area } });
   feedMsg(doc, manifest, { type: 'death', slot, area, msg: text, cause: cause || null }, feedId);
   if (runMode(manifest) === 'nuzlocke' && rules(doc, manifest).deathless) failRun(doc, manifest, slot || 'p1', 'deathless', { area });
+  settleModes(doc, manifest);
   spendLife(doc, manifest, slot, { area });
   return true;
+}
+
+/** What the challenge modes read from the run document now (shared/modes.mjs modeState). */
+export const modeStateOf = (doc, manifest) => modeState(doc.entries, { slots: slotsOf(manifest), mode: runMode(manifest) });
+
+/**
+ * The challenge modes, checked from what stands in the run document (idempotent, like settleLives): a death that ends
+ * the run by a mode – the roulette's pick, a boss battle, the bomb with "run over" (shared/modes.mjs modeVerdict) – and
+ * the run has no end yet: it ends (failRun – once; the log line's id is the reason and the death, the same on every
+ * computer). true when it ended the run now.
+ */
+export function settleModes(doc, manifest) {
+  if (doc.get('run:status') || isTogether(manifest)) return false;
+  const st = modeStateOf(doc, manifest);
+  // the bomb with "costs lives" went off: said once (the lives rule takes them – settleLives); its log line's id is the
+  // bomb's placement, the same on every computer
+  if (modeOn(st.rules, 'bomb', st.mode) && bombBlastOf(st.rules) === 'lives') {
+    for (const [area, p] of Object.entries(st.pairs)) {
+      if (p.state !== 'dead' || !(Number.isInteger(p.bomb) && p.bomb > 0) || !(st.stamp(`pair:${area}`) > st.since) || doc.get(`feed:bomb-blast-${p.bomb}`, null)) continue;
+      const n = clampBombLives(st.rules.bombLives);
+      feedMsg(doc, manifest, { type: 'mode', mode: 'bomb', area, slot: p.by || null, msg: msg('feed.bombBlast', 'The bomb went off on {area} – it cost {n} lives', { area: { area }, n, count: n }) }, `bomb-blast-${p.bomb}`);
+    }
+  }
+  const v = modeVerdict(st);
+  if (!v) return false;
+  const slots = slotsOf(manifest);
+  const slot = slots.includes(v.by) ? v.by : slots[0];
+  return failRun(doc, manifest, slot, v.reason, { area: v.area }, `mode-${v.reason}-${String(v.area).replace(/[^\w:-]/g, '_')}-${(doc.entries?.[`pair:${v.area}`]?.t || 0).toString(36)}`);
 }
 
 /**
@@ -377,7 +414,11 @@ export function lives(doc, manifest) {
 }
 
 /** The deaths that stand, as shared/lives.mjs counts them (a death without a known player: see deathsIn). */
-const standingDeathsOf = (doc, manifest) => deathsIn(doc.scan('pair:'), doc.scan('extra:'), { slots: slotsOf(manifest), encs: doc.scan('enc:') });
+const standingDeathsOf = (doc, manifest) => {
+  const pairs = doc.scan('pair:');
+  // (the bomb's explosion with "costs lives" costs more than one – shared/modes.mjs withBombCosts)
+  return withBombCosts(deathsIn(pairs, doc.scan('extra:'), { slots: slotsOf(manifest), encs: doc.scan('enc:') }), rules(doc, manifest), pairs);
+};
 
 /** The lives of the pool `slot` spends from (the shared one, or the player's own) – null while the rule is off. */
 export const livesFor = (doc, manifest, slot) => livesOf(lives(doc, manifest), slot, slotsOf(manifest));
@@ -420,7 +461,9 @@ function endByLives(doc, manifest, l, pool, slot, cause) {
   const since = livesSince(doc, manifest);
   const inPool = standingDeathsOf(doc, manifest).filter((d) => poolOf(l, d.slot, slots) === pool)
     .sort((a, b) => a.at - b.at || (deathKey(a) < deathKey(b) ? -1 : 1));
-  const last = inPool[l.total - 1] || inPool.at(-1);
+  // the death that took the last life (a bomb's explosion may take several at once)
+  let used = 0;
+  const last = inPool.find((d) => (used += d.cost || 1) >= l.total) || inPool.at(-1);
   const id = `lives-${pool}-${since.toString(36)}-${last ? deathKey(last).replace(/[^\w:-]/g, '_') : 'x'}`;
   return failRun(doc, manifest, slot, 'lives', cause, id);
 }
@@ -729,6 +772,7 @@ export function logRulesChange(doc, manifest, by, before, after) {
   if ((after.typeHelp !== false) !== (before.typeHelp !== false)) logTypeHelpRule(doc, manifest, by, after.typeHelp !== false);
   if ((after.lives || 0) !== (before.lives || 0) || (after.lives > 0 && after.livesPool !== before.livesPool)) logLivesRule(doc, manifest, by, after);
   if (clockMinutes(after.clock) !== clockMinutes(before.clock)) logClockRule(doc, manifest, by, after.clock);
+  logModeRules(doc, manifest, by, before, after);
   if (isNuzlocke(manifest)) return;
   const n = slotsOf(manifest).length;
   const switches = switchLabels(n);
@@ -742,6 +786,44 @@ export function logRulesChange(doc, manifest, by, before, after) {
       const [rule, values] = choices[key];
       feedMsg(doc, manifest, { type: 'rule', slot: by, msg: msg('feed.ruleSet', 'set “{rule}” to {value} for everyone', { rule, value: values[after[key]] || String(after[key]) }) });
     }
+  }
+}
+
+/** The challenge modes' names for the log (web/views/modes.mjs shows the same). */
+export const modeLabels = () => ({
+  roulette: msg('modes.roulette', 'Hardcore Roulette'),
+  typeLottery: msg('modes.typeLottery', 'Type lottery'),
+  bossDeath: msg('modes.bossDeath', 'Boss sudden death'),
+  tightCaps: msg('modes.tightCaps', 'Tight caps'),
+  bomb: msg('modes.bomb', 'Bomb'),
+  randomLink: msg('modes.randomLink', 'Random link'),
+});
+
+/**
+ * The challenge modes changed (shared/modes.mjs) – every change goes to the log for everyone: a mode on or off, and
+ * its options (spin again after badges, one type or each their own, what the bomb costs).
+ */
+export function logModeRules(doc, manifest, by, before, after) {
+  const mode = runMode(manifest);
+  const solo = mode === 'nuzlocke';
+  const names = modeLabels();
+  const line = (m) => feedMsg(doc, manifest, { type: 'rule', slot: by, msg: m });
+  for (const id of NEW_MODES) {
+    const on = modeOn(after, id, mode);
+    if (on === modeOn(before, id, mode)) continue;
+    line(on ? solo ? msg('feed.modeOnSolo', 'Challenge mode “{mode}” on', { mode: names[id] }) : msg('feed.modeOn', 'turned on the challenge mode “{mode}” for everyone', { mode: names[id] })
+      : solo ? msg('feed.modeOffSolo', 'Challenge mode “{mode}” off', { mode: names[id] }) : msg('feed.modeOff', 'turned off the challenge mode “{mode}” for everyone', { mode: names[id] }));
+  }
+  if (modeOn(after, 'roulette', mode) && modeOn(before, 'roulette', mode) && (after.rouletteRespin !== false) !== (before.rouletteRespin !== false)) {
+    line(after.rouletteRespin !== false ? msg('feed.modeRespinOn', 'Hardcore Roulette: spins again after every badge') : msg('feed.modeRespinOff', 'Hardcore Roulette: spins only once'));
+  }
+  if (!solo && modeOn(after, 'typeLottery', mode) && modeOn(before, 'typeLottery', mode) && !!after.typeLotteryEach !== !!before.typeLotteryEach) {
+    line(after.typeLotteryEach ? msg('feed.modeTypesEach', 'Type lottery: each player draws their own type') : msg('feed.modeTypesAll', 'Type lottery: one type for everyone'));
+  }
+  const blast = (r) => (r.bombBlast === 'lives' && Number(r.lives) >= 1 ? clampBombLives(r.bombLives) : 0);
+  if (modeOn(after, 'bomb', mode) && blast(after) !== (modeOn(before, 'bomb', mode) ? blast(before) : 0)) {
+    const n = blast(after);
+    line(n ? msg('feed.modeBombLives', 'Bomb: the explosion costs {n} lives', { n, count: n }) : msg('feed.modeBombRun', 'Bomb: the explosion ends the run'));
   }
 }
 
@@ -943,6 +1025,9 @@ export function failRun(doc, manifest, slot, reason = 'wipe', { area = null, ext
   const solo = runMode(manifest) === 'nuzlocke';
   feedMsg(doc, manifest, { type: 'run', slot, msg: reason === 'deathless'
     ? msg('feed.runDeathless', '{name} lost a Pokémon in a deathless run – the Nuzlocke has failed', { name })
+    : reason === 'roulette' ? solo ? msg('feed.runRouletteSolo', 'The roulette’s pick fell – the Nuzlocke has failed') : msg('feed.runRoulette', 'The roulette’s pick fell – {name}’s Pokémon took the run with it', { name })
+      : reason === 'boss' ? solo ? msg('feed.runBossSolo', 'A Pokémon fell in a boss battle – the Nuzlocke has failed') : msg('feed.runBoss', '{name}’s Pokémon fell in a boss battle – the run has failed', { name })
+        : reason === 'bomb' ? solo ? msg('feed.runBombSolo', 'The bomb went off – the Nuzlocke has failed') : msg('feed.runBomb', 'The bomb went off on {name}’s Pokémon – the run has failed', { name })
     : reason === 'blackout' ? msg('feed.runBlackout', '{name} blacked out – the Nuzlocke has failed', { name })
       : reason === 'lives' ? livesOutMsg(doc, manifest, name)
         : solo ? msg('feed.runWipedSolo', '{name}’s team was wiped – the Nuzlocke has failed', { name })
@@ -981,7 +1066,15 @@ function standingDeaths(doc) {
 function undoneDeath(doc, cause, manifest) {
   const st = doc.get('run:status', null);
   if (st?.state !== 'failed' || !st.auto) return;
-  if (st.reason === 'lives') {
+  if (MODE_REASONS.includes(st.reason)) {
+    // a challenge mode's end (shared/modes.mjs): another death that ends it by a mode stands → that one is its cause now
+    if (cause.area !== st.area) return;
+    const v = modeVerdict(modeStateOf(doc, manifest));
+    if (v) {
+      doc.set('run:status', { ...st, reason: v.reason, area: v.area });
+      return;
+    }
+  } else if (st.reason === 'lives') {
     if (livesFor(doc, manifest, st.by)?.out) return;
   } else if (st.reason === 'deathless') {
     if (cause.area ? st.area !== cause.area : st.extra !== cause.extra) return;
@@ -1003,8 +1096,14 @@ function undoneDeath(doc, cause, manifest) {
  */
 export function revive(doc, area, manifest) {
   const p = doc.get(`pair:${area}`) || {};
-  doc.set(`pair:${area}`, { ...p, state: 'alive', diedAt: null, cause: '' });
+  // Random link moved encounters for this death (shared/modes.mjs): they go back with it – unless a later draw moved
+  // one of the same Pokémon again (that death first). { refused: 'later' } then, nothing changes.
+  const back = manifest ? unlinkWrites(modeStateOf(doc, manifest), area) : {};
+  if (back.refused) return back;
+  const { relink: _l, ...rest } = p; // eslint-disable-line no-unused-vars
+  doc.batch({ ...back, [`pair:${area}`]: { ...rest, state: 'alive', diedAt: null, cause: '' } });
   undoneDeath(doc, { area }, manifest);
+  return {};
 }
 
 /**
@@ -1052,6 +1151,14 @@ export function levelsChanged(manifest) {
 }
 
 export function levelCap(doc, manifest, slot) {
+  const r = baseLevelCap(doc, manifest, slot);
+  // Tight caps (shared/modes.mjs): every cap 5 lower – the board, the play view, the checks, the hard cap
+  if (!r.cap || isTogether(manifest)) return r;
+  const tight = tightCap(r.cap, rules(doc, manifest));
+  return tight !== r.cap ? { ...r, cap: tight, tight: true, base: r.cap } : r;
+}
+
+function baseLevelCap(doc, manifest, slot) {
   const profile = profileOf(manifest);
   if (!profile.curated) {
     const l = live(doc, slot);
@@ -1111,6 +1218,7 @@ export function checks(doc, manifest, rd) {
   const parties = Object.fromEntries(slots.map((s) => [s, party(doc, s)]));
   const an = (k) => areaName(doc, manifest, k);
   const stateOf = (area) => pairState(doc, area, slots).state;
+  const ms = modeStateOf(doc, manifest);
 
   // one line per dead area, naming everyone who still carries it – four lines for one group would be noise. Only
   // players whose game is read right now (liveFresh): a team last seen hours ago – a partner who stopped, tracking that
@@ -1120,7 +1228,8 @@ export function checks(doc, manifest, rd) {
   for (const slot of slots.filter((s) => liveFresh(doc, s))) {
     for (const area of parties[slot]) {
       const s = stateOf(area);
-      if (s === 'dead') deadHolders.set(area, [...(deadHolders.get(area) || []), slot]);
+      // (Random link: the partners' Pokémon of a death live on until the host's draw says who dies instead)
+      if (s === 'dead' && !(relinkPending(ms, area) && ms.pairs[area]?.by !== slot)) deadHolders.set(area, [...(deadHolders.get(area) || []), slot]);
       // "A missed encounter costs the whole pair" switched off: the partner's catch stays usable.
       if (s === 'failed' && r.failKillsPair !== false) failedHolders.set(area, [...(failedHolders.get(area) || []), slot]);
     }
@@ -1191,6 +1300,18 @@ export function checks(doc, manifest, rd) {
         out.push({ level: capLevel, area: m.area, slot, text: solo
           ? t('check.cap', 'Level cap {cap} exceeded: {name} is level {lv}.', { cap, name, lv: m.level })
           : t('check.capOf', 'Level cap {cap} exceeded: {player}’s {name} is level {lv}.', { cap, name, lv: m.level, player: pn[slot].name }) });
+      }
+    }
+  }
+  // Type lottery (shared/modes.mjs): a team member without the drawn type – its area is used up, but it may not be in
+  // the team
+  if (rd?.types && modeOn(r, 'typeLottery', runMode(manifest))) {
+    for (const slot of slots) {
+      const type = lotteryType(ms, slot);
+      for (const x of offTypeTeam(ms, slot, (sp) => rd.types(sp, slot))) {
+        const vars = { area: an(x.area), name: speciesName(x.species), type: typeLabel(type), player: pn[slot].name };
+        out.push({ level: 'error', area: x.area, slot, text: solo ? t('check.offType', '{area}: {name} isn’t {type} – it may not be in the team (type lottery).', vars)
+          : t('check.offTypeOf', '{area}: {player}’s {name} isn’t {type} – it may not be in the team (type lottery).', vars) });
       }
     }
   }
@@ -1400,7 +1521,7 @@ export function revealHeld(doc, manifest, slot, { keep = null, olderThan = 0, no
   for (const [area, h] of Object.entries(doc.scan(`${HELD_PREFIX}${slot}:`))) {
     if (!h || (keep && h.key && keep.has(h.key)) || now - (h.at || 0) < olderThan) continue;
     doc.set(`${HELD_PREFIX}${slot}:${area}`, null);
-    if (area !== DOWN_ONLY && markDead(doc, manifest, area, { slot, cause: h.cause || '', level: h.level ?? null, killer: h.killer || null, place: h.place || null,
+    if (area !== DOWN_ONLY && markDead(doc, manifest, area, { slot, cause: h.cause || '', level: h.level ?? null, killer: h.killer || null, place: h.place || null, boss: !!h.boss, marks: h.marks || null,
       feedId: `death-${slot}-${String(area).replace(/[^\w-]/g, '_')}-${(h.at || 0).toString(36)}` })) out.deaths.push(area);
     if (h.down && !doc.get('run:status', null)) {
       if (runMode(manifest) !== 'nuzlocke') failRun(doc, manifest, slot, 'wipe');
@@ -1701,7 +1822,8 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
         : msg('feed.faintedBy', '{name} fainted against {enemy} (Lv. {lv}, {kind})', { name, enemy: { species: foe.species }, lv: foe.level ?? '?', kind })
       : at ? msg('feed.faintedAt', '{name} fainted ({place})', { name, place: at }) : msg('feed.faintedCause', '{name} fainted', { name });
     const killer = foe ? { species: foe.species, level: foe.level ?? null, kind: fight.kind || null } : null;
-    return { cause, level: m.level ?? null, killer, place: where };
+    // (`boss`: a gym leader, the Elite Four or the champion – the play view reads it for Boss sudden death, shared/modes.mjs)
+    return { cause, level: m.level ?? null, killer, place: where, ...(fight?.boss ? { boss: true } : {}) };
   };
   // the play view hasn't shown this death yet (`held`): recorded now, revealed later (revealHeld); else marked dead now
   const realDown = snap.source !== 'save' && partyDown(party.map((m) => ({ egg: m.isEgg, hp: m.hp, maxHp: m.maxHp })));
@@ -1710,7 +1832,10 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
     if (held?.has(m.key)) {
       if (!doc.get(hk, null) && !writes[hk]) {
         const d = deathOf(area, m);
-        writes[hk] = { key: m.key, at: Date.now(), ...d, place: d.place ? { gen: d.place.gen ?? null, id: d.place.id ?? null, name: String(d.place.name || '').slice(0, 40) } : null, ...(realDown ? { down: true } : {}) };
+        // (the challenge modes' marks as they are now – the bomb may have jumped by the time the game shows it)
+        const marks = deathMarks(modeStateOf(doc, manifest), area, { boss: !!d.boss, slot });
+        writes[hk] = { key: m.key, at: Date.now(), ...d, place: d.place ? { gen: d.place.gen ?? null, id: d.place.id ?? null, name: String(d.place.name || '').slice(0, 40) } : null, ...(realDown ? { down: true } : {}),
+          ...(Object.values(marks).some((v) => v !== null) ? { marks } : {}) };
       }
       return;
     }
@@ -1945,10 +2070,19 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
   if (snap.source === 'live' || !held) deaths.push(...revealHeld(doc, manifest, slot, { keep: held }).deaths);
   // the first catch starts the rules where the bag couldn't tell (play view: startRules with the bag)
   if (caughtNew && beforeBalls(doc, manifest, slot)) startRules(doc, manifest, slot, 'catch');
+  // Hardcore Roulette (shared/modes.mjs): the pick put in the box counts as its death once a battle starts without it
+  if (auto && snap.source === 'live' && battle?.enemy?.species && !grace) {
+    const boxed = boxedPick(modeStateOf(doc, manifest), slot, partyAreas);
+    if (boxed) {
+      const e = encounter(doc, boxed, slot);
+      const name = e?.nickname || { species: e?.species };
+      if (markDead(doc, manifest, boxed, { slot, cause: msg('feed.boxedPick', '{name} sat in the box when a battle started – the roulette counts that as its death', { name }), level: e?.level ?? null })) deaths.push(boxed);
+    }
+  }
   let failed = null;
   // (a death of this pass took the last life – any mode; markDead ended the run already)
   const reason = doc.get('run:status', null)?.reason;
-  if (auto && !statusBefore && reason === 'lives') failed = 'lives';
+  if (auto && !statusBefore && (reason === 'lives' || MODE_REASONS.includes(reason))) failed = reason;
   else if (solo && auto && !statusBefore) {
     if (reason === 'deathless' || reason === 'blackout') failed = reason; // (a held death revealed with its whiteout)
     else if (blackout(doc, manifest, slot) && failRun(doc, manifest, slot, 'blackout')) failed = 'blackout';

@@ -26,7 +26,8 @@ export function ChallengeCard({ challenge: c, mini = false }) {
     <div class="hb-chal-top"><${Cover} gameId=${c.game_id} large />
       <div class="grow"><div class="row tight"><span class="led on" aria-hidden="true"></span><span class="px lcd-live">${t('hub.ch.week', 'WEEKLY CHALLENGE · WEEK {n}', { n: c.number })}</span></div>
         <h2>${(c.twists || [])[0]?.name || gameLabel(c.game_id, c.game)}</h2>
-        <div class="hb-twists"><span class="hb-twist"><${HubIcon} name="ball" size=${12} />${gameLabel(c.game_id, c.game)}${c.difficulty ? ` · ${c.difficulty}` : ''}</span>
+        <div class="hb-twists"><span class="hb-twist"><${HubIcon} name="ball" size=${12} />${gameLabel(c.game_id, c.game)}</span>
+          ${c.difficulty > 0 && html`<span class="hb-twist" title=${t('hub.ch.difficultyHint', 'How hard this week is, from 1 to 10')}><${HubIcon} name="bolt" size=${12} />${t('hub.ch.difficulty', 'Difficulty {n}/10', { n: c.difficulty })}</span>`}
           ${(c.twists || []).map((tw) => html`<span class="hb-twist" title=${tw.text || ''}><${HubIcon} name=${twistIcon(tw.id)} size=${12} />${tw.name}</span>`)}</div>
       </div>
       ${!mini && top.length > 0 && html`<div class="hb-chal-mini"><span class="px lcd-live">${t('hub.ch.top3', 'TOP 3')}</span>

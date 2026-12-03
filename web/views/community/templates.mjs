@@ -247,6 +247,8 @@ export function TemplatesTab({ params = {}, me, signedIn }) {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState(params.tpl || null);
   const [editing, setEditing] = useState(null);
+  // a link into this tab while it is open (a feed item, a lobby's template): follow it
+  useEffect(() => { if (signedIn && params.scope) setScope(params.scope); if (params.tpl) setPicked(params.tpl); }, [params.scope, params.tpl]);
   const [others, setOthers] = useState({ key: '', data: null, error: null });
   const appVersion = appVersionOf(status);
   const ageBand = me?.settings?.age_band || null;

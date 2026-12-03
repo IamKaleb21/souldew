@@ -57,6 +57,7 @@ export function hubErrorText(e) {
     lobby_full: t('hub.err.lobbyFull', 'That lobby just filled up.'),
     lobby_closed: t('hub.err.lobbyClosed', 'That lobby is closed.'),
     own_lobby: t('hub.err.ownLobby', 'That’s your own lobby.'),
+    discord_lobby: t('hub.lb.discordNote', 'This lobby was posted on the souldew Discord – answer there.'),
     not_live: t('hub.err.notLive', 'That run isn’t live any more.'),
     chronicle_off: t('hub.err.chronicleOff', 'Turn on your run chronicle first.'),
     rate_limited: wait ? t('hub.err.rateIn', 'Slow down a little – try again in {n} s.', { n: wait }) : t('hub.err.rate', 'Slow down a little – try again in a moment.'),

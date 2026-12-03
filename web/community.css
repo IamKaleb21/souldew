@@ -426,7 +426,8 @@
 .chip.hb-tpl-tag .hb-changed { color: var(--warn-ink); font-size: 11px; padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--edge); }
 
 /* home: channel rows, compact lobbies */
-.hb-chan-row, .hb-lobby-mini { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; border-radius: var(--r-m); }
+.hb-fi.hb-chan-row, .hb-fi.hb-lobby-mini { appearance: none; background: none; border: 0; margin: 0; font: inherit; color: inherit; text-align: left; box-sizing: border-box; cursor: pointer; width: 100%; border-radius: var(--r-m); padding-left: 6px; padding-right: 6px; }
+.hb-fi.hb-chan-row + .hb-fi, .hb-fi.hb-lobby-mini + .hb-fi { border-top: 1px solid var(--sk-line, color-mix(in srgb, var(--edge) 60%, transparent)); border-radius: 0; }
 .hb-chan-row:hover, .hb-lobby-mini:hover { background: color-mix(in srgb, var(--shell-3) 45%, transparent); }
 .hb-chan-row:focus-visible, .hb-lobby-mini:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .hb-chan-row .hb-hash { font-size: 18px; color: var(--ink-3); text-align: center; }

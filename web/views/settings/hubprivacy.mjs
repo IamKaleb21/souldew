@@ -60,7 +60,7 @@ export function HubPrivacy() {
       <label class="field"><span>${t('hub.set.chronicle', 'My run chronicle')}</span>
         ${vis('chronicle', [['off', t('hub.set.off', 'Off')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
         <span class="hint">${s.chronicle === 'off' ? t('hub.set.chronicleOffHint', 'Your runs stay on this computer. Switch it on to keep a chronicle of finished runs – game, result, badges, deaths, play time and your team. Never saves, ROMs or file names.')
-          : t('hub.set.chronicleHint', 'A finished run is added by itself – game, result, badges, deaths, play time and your team. Never saves, ROMs or file names. Your trophies are compared with friends’.')}</span></label>
+          : t('hub.set.chronicleHint', 'A finished run is added by itself – game, result, badges, deaths, play time and your team. Never saves, ROMs or file names.')}</span></label>
       <label class="field"><span>${t('hub.set.wall', 'Comments on my profile')}</span>
         ${vis('wall', [['off', t('hub.set.wallOff', 'Nobody')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
         <span class="hint">${t('hub.set.wallHint', 'You can delete any comment on your profile, and report or block who wrote it.')}</span></label>

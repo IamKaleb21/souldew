@@ -4773,5 +4773,15 @@
   "overview.open": "Ouvrir dans une fenêtre",
   "overview.openHint": "Ouvrir ce panneau dans sa propre fenêtre – à glisser sur un autre écran",
   "overview.title": "Aperçu du run",
-  "overview.waiting": "En attente du jeu …"
+  "overview.waiting": "En attente du jeu …",
+  "dpr.menus": "Dans les menus",
+  "dpr.badge": "1 badge",
+  "dpr.badges": "{n} badges",
+  "dpr.get": "Obtenir souldew",
+  "dpr.consoleGame": "Un jeu {console}",
+  "dpr.aGame": "Un jeu",
+  "set.discordActivity": "Afficher sur Discord ce à quoi je joue",
+  "set.discordActivityHint": "Ton statut Discord indique « Joue à souldew » avec le jeu, le mode, tes badges et depuis combien de temps tu joues – via l’app Discord de cet ordinateur. Jamais de codes d’invitation, de chemins de fichiers ni les noms des autres joueurs.",
+  "set.discordArea": "Afficher la zone",
+  "set.discordAreaHint": "Où tu te trouves dans le jeu, comme « Route 104 »."
 }

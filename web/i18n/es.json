@@ -4773,5 +4773,15 @@
   "overview.open": "Abrir en una ventana",
   "overview.openHint": "Abrir este panel en su propia ventana – arrástrala a otra pantalla",
   "overview.title": "Resumen de la partida",
-  "overview.waiting": "Esperando al juego …"
+  "overview.waiting": "Esperando al juego …",
+  "dpr.menus": "En los menús",
+  "dpr.badge": "1 medalla",
+  "dpr.badges": "{n} medallas",
+  "dpr.get": "Consigue souldew",
+  "dpr.consoleGame": "Un juego de {console}",
+  "dpr.aGame": "Un juego",
+  "set.discordActivity": "Mostrar en Discord a qué estoy jugando",
+  "set.discordActivityHint": "Tu estado de Discord dice «Jugando a souldew» con el juego, el modo, tus medallas y cuánto tiempo llevas jugando, a través de la app de Discord de este ordenador. Nunca códigos de invitación, rutas de archivos ni los nombres de los demás jugadores.",
+  "set.discordArea": "Mostrar la zona",
+  "set.discordAreaHint": "Dónde estás en el juego, como «Ruta 104»."
 }

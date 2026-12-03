@@ -4773,5 +4773,15 @@
   "overview.open": "In eigenem Fenster öffnen",
   "overview.openHint": "Dieses Panel in einem eigenen Fenster öffnen – du kannst es auf einen anderen Bildschirm ziehen",
   "overview.title": "Run-Übersicht",
-  "overview.waiting": "Warte auf das Spiel …"
+  "overview.waiting": "Warte auf das Spiel …",
+  "dpr.menus": "In den Menüs",
+  "dpr.badge": "1 Orden",
+  "dpr.badges": "{n} Orden",
+  "dpr.get": "souldew holen",
+  "dpr.consoleGame": "Ein {console}-Spiel",
+  "dpr.aGame": "Ein Spiel",
+  "set.discordActivity": "Auf Discord zeigen, was ich spiele",
+  "set.discordActivityHint": "In deinem Discord-Status steht „Spielt souldew“ mit dem Spiel, dem Modus, deinen Orden und wie lange du schon spielst – über die Discord-App auf diesem Computer. Nie Einladungscodes, Dateipfade oder die Namen der anderen Spieler.",
+  "set.discordArea": "Das Gebiet zeigen",
+  "set.discordAreaHint": "Wo du im Spiel bist, etwa „Route 104“."
 }

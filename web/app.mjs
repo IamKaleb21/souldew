@@ -43,6 +43,7 @@ import { SettingsView, gpuFallbackText, settingsLink } from './views/settings.mj
 import { GuideView } from './views/guide.mjs';
 import { StreamView } from './views/stream.mjs';
 import { useStreamer } from './lib/streamer.mjs';
+import { useDiscordPrefs } from './lib/discordactivity.mjs';
 import { UpdateBanner } from './views/update.mjs';
 import { DeathAlert } from './views/session-info.mjs';
 import { RestartOffer, RunOverNotice } from './views/restart.mjs';
@@ -352,6 +353,8 @@ function App() {
   const inboxKey = useRef('');
   const [route, navigate] = useRoute();
   const streamer = useStreamer();
+  // "Show what I'm playing on Discord" (lib/discordactivity.mjs): the setting and streamer mode – the play view adds the game
+  useDiscordPrefs(status?.config, streamer);
   // controller navigation of the app's screens (lib/padnav.mjs) – it reads the latest settings through the ref
   const statusRef = useRef(null);
   statusRef.current = status;

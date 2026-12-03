@@ -8,7 +8,8 @@
 
 import { raidOfFeed } from './raid.mjs';
 import { slotsOf, runMode } from './slots.mjs';
-import { runGen, areaLabel, statusKey, validLevel } from './overlay.mjs';
+import { runGen, areaLabel, statusKey, validLevel, runModes } from './overlay.mjs';
+import { withBombCosts, tightCap, TIGHT_CAPS } from './modes.mjs';
 import { legendaryKind } from './legendaries.mjs';
 import { rulesWithDefaults } from './rules.mjs';
 import { livesLeft, livesOf, deathsIn } from './lives.mjs';
@@ -101,8 +102,17 @@ const BOSS_NAMES = {
 };
 const HGSS = ['IPKE', 'IPGE', 'IPKD', 'IPGD', 'IPKF', 'IPGF', 'IPKS', 'IPGS', 'IPKI', 'IPGI'];
 
-/** The level cap of a player with `badges`, when the run uses caps and the game has them: { cap, boss } or null. */
+/**
+ * The level cap of a player with `badges`, when the run uses caps and the game has them: { cap, boss } or null. With
+ * the Tight caps mode `cap` is TIGHT_CAPS lower – `base` then holds the game's own cap and `tight` the difference.
+ */
 export function levelCapOf(manifest, rules, raw, badges, slot = null) {
+  const r = baseCapOf(manifest, rules, raw, badges, slot);
+  if (!r || !rules?.tightCaps || !Number.isFinite(r.cap)) return r;
+  return { ...r, cap: tightCap(r.cap, rules), base: r.cap, tight: TIGHT_CAPS };
+}
+
+function baseCapOf(manifest, rules, raw, badges, slot) {
   if (!rules?.levelCaps || !Number.isInteger(badges)) return null;
   if (HGSS.includes(String(manifest?.game?.code || '').toUpperCase())) {
     const caps = hgssCaps(manifest);
@@ -132,7 +142,7 @@ export function levelCapOf(manifest, rules, raw, badges, slot = null) {
  * `gameName(id)`, `base` (the server's origin for absolute sprite URLs), `token` (appended to sprite URLs), `now`.
  */
 export function buildState(manifest, doc, opts = {}) {
-  const { lang = 'en', speciesName = (id) => `#${id}`, itemName = () => null, tables = {}, gameName = () => null, base = '', token = '', now = Date.now() } = opts;
+  const { lang = 'en', speciesName = (id) => `#${id}`, itemName = () => null, typeName = () => null, tables = {}, gameName = () => null, base = '', token = '', now = Date.now() } = opts;
   const raw = obj(doc) || {};
   const val = (k) => {
     const e = raw[k];
@@ -188,7 +198,8 @@ export function buildState(manifest, doc, opts = {}) {
   const cleanRules = Object.fromEntries(Object.entries(rules).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)));
   // the lives rule (shared/lives.mjs), counted from the deaths that stand – as the app counts them
   const scan = (prefix) => Object.fromEntries(Object.keys(raw).filter((k) => k.startsWith(prefix)).map((k) => [k.slice(prefix.length), obj(val(k))]));
-  const lives = livesLeft(rules, slots, deathsIn(scan('pair:'), scan('extra:'), { slots, encs: scan('enc:') }));
+  // (the bomb's explosion with "costs lives" costs more than one – shared/modes.mjs withBombCosts)
+  const lives = livesLeft(rules, slots, withBombCosts(deathsIn(scan('pair:'), scan('extra:'), { slots, encs: scan('enc:') }), rules, scan('pair:')));
   const livesFor = (slot) => {
     const p = livesOf(lives, slot, slots);
     return p ? { left: p.left, used: p.used } : null;
@@ -254,7 +265,7 @@ export function buildState(manifest, doc, opts = {}) {
   const feed = Object.entries(raw).filter(([k]) => k.startsWith('feed:')).map(([k, e]) => [k, obj(e?.v)]).filter(([, v]) => v)
     .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, FEED)
     .map(([k, v]) => ({ id: k.slice(5), at: num(v.at), type: str(v.type, 12), slot: slots.includes(v.slot) ? v.slot : null, area: v.area ? str(v.area, 60) : null,
-      areaName: label(v.area), species: int(v.species), name: sp(int(v.species)), ...linkBattleOf(v), ...raidOfFeed(v) }));
+      areaName: label(v.area), species: int(v.species), name: sp(int(v.species)), ...(v.type === 'mode' ? { mode: str(v.mode, 12) } : {}), ...linkBattleOf(v), ...raidOfFeed(v) }));
 
   const status = obj(val('run:status'));
   const counts = { alive: 0, dead: 0, caught: 0, missed: 0, encounters: encounters.length };
@@ -275,15 +286,30 @@ export function buildState(manifest, doc, opts = {}) {
       rules: cleanRules, counts,
       lives: lives ? { total: lives.total, pool: lives.pool, left: lives.pools.all?.left ?? null, used: lives.pools.all?.used ?? null } : null,
     },
-    players, links, graveyard, encounters, feed,
+    players, links, graveyard, encounters, feed, modes: apiModes(runModes(manifest, raw), label, typeName),
     lang, generatedAt: now, updatedAt: updatedAt || null,
+  };
+}
+
+/** The challenge modes for the API (shared/overlay.mjs runModes) with the names of their areas and drawn types. */
+function apiModes(m, label, typeName) {
+  if (!m) return null;
+  const named = (a) => (a ? { area: a, areaName: label(a) } : { area: null, areaName: null });
+  const tn = (k) => typeName(k) || k;
+  return {
+    ...m,
+    roulette: m.roulette ? { ...m.roulette, ...named(m.roulette.area), cands: m.roulette.cands.map(named) } : null,
+    bomb: m.bomb ? { ...m.bomb, ...named(m.bomb.area), fromName: label(m.bomb.from) } : null,
+    types: m.types ? { ...m.types, names: Object.fromEntries(Object.values(m.types.types || {}).map((k) => [k, tn(k)])) } : null,
+    links: m.links.map((l) => ({ ...l, areaName: label(l.area), victims: Object.fromEntries(Object.entries(l.victims).map(([s, v]) => [s, named(v.area)])) })),
+    pending: m.pending.map(named),
   };
 }
 
 // ---- events ----------------------------------------------------------------------------------------------------
 
 export const EVENT_TYPES = ['run-start', 'run-end', 'catch', 'missed', 'death', 'faint', 'level-up', 'evolve', 'badge', 'party', 'location',
-  'battle-start', 'battle-end', 'encounter', 'legendary', 'coffee', 'link-battle', 'raid'];
+  'battle-start', 'battle-end', 'encounter', 'legendary', 'coffee', 'link-battle', 'raid', 'roulette', 'bomb', 'type-lottery', 'random-link', 'boss-battle'];
 
 const brief = (m) => (m ? { slot: m.slot, key: m.key, species: m.species, name: m.name, nickname: m.nickname, level: m.level, shiny: m.shiny, sprites: m.sprites } : null);
 
@@ -356,8 +382,25 @@ export function eventsBetween(prev, next) {
     if (f.type === 'linkBattle' && !seen.has(f.id)) ev('link-battle', { winners: f.winners, losers: f.losers, draw: f.draw, battles: f.battles, wager: f.wager });
     // a raid that is over (shared/raid.mjs raidFeedEntry): won or lost, who took part, the MVP, who is still standing
     if (f.type === 'raid' && !seen.has(f.id)) ev('raid', { won: f.won, players: f.players, mvp: f.mvp, survivors: f.survivors, ms: f.ms, size: f.size });
+    // the bomb went off and cost lives (one that ends the run is the run-end, reason 'bomb')
+    if (f.type === 'mode' && f.mode === 'bomb' && f.id.startsWith('bomb-blast-') && !seen.has(f.id)) ev('bomb', { kind: 'blast', area: f.area, areaName: f.areaName, slot: f.slot, lives: next.modes?.bomb?.lives ?? null });
   }
+  modeEvents(prev.modes, next.modes, ev);
   return out;
+}
+
+/** The challenge modes' moments between two states: a roulette pick, the bomb placed or jumping, the type lottery's draw,
+ *  a Random link draw and a boss battle going on the line. */
+function modeEvents(a, b, ev) {
+  if (!b) return;
+  const r = b.roulette;
+  if (r?.area && r.seq > (a?.roulette?.seq || 0)) ev('roulette', { area: r.area, areaName: r.areaName, seq: r.seq, respin: r.seq > 1, reason: r.reason });
+  const m = b.bomb;
+  if (m?.area && m.seq > (a?.bomb?.seq || 0)) ev('bomb', { kind: m.kind === 'jump' ? 'jump' : 'place', area: m.area, areaName: m.areaName, from: m.from, fromName: m.fromName });
+  if (b.types?.types && !a?.types?.types) ev('type-lottery', { types: b.types.types, names: b.types.names, each: b.types.each });
+  const had = new Set((a?.links || []).map((l) => `${l.area}|${l.at}`));
+  for (const l of b.links) if (!had.has(`${l.area}|${l.at}`)) ev('random-link', { area: l.area, areaName: l.areaName, slot: l.by, victims: l.victims });
+  for (const [slot, on] of Object.entries(b.boss?.onTheLine || {})) if (on && !a?.boss?.onTheLine?.[slot]) ev('boss-battle', { slot });
 }
 
 /** A link battle's log entry for stream tools: who won, who lost, a draw, how many battles, the wager (₽). */

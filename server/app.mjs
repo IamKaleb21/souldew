@@ -879,12 +879,14 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         }
       };
       const api = read('pokeapi.json');
-      overlayNames = { names: api?.names || {}, items: api?.items || {}, tables: { gen4: GEN4, loc2: read('locations_gen2_crystal.json'), loc3: read('locations_gen3.json'), loc6: read('locations_gen6.json'), loc7: read('locations_gen7.json') } };
+      overlayNames = { names: api?.names || {}, items: api?.items || {}, typeNames: api?.typeNames || {}, tables: { gen4: GEN4, loc2: read('locations_gen2_crystal.json'), loc3: read('locations_gen3.json'), loc6: read('locations_gen6.json'), loc7: read('locations_gen7.json') } };
     }
     const list = overlayNames.names[lang] || overlayNames.names.en || [];
     const items = overlayNames.items;
     return {
       lang, tables: overlayNames.tables, speciesName: (id) => list[id] || overlayNames.names.en?.[id] || `#${id}`,
+      // a type's name (the type lottery's draw)
+      typeName: (k) => overlayNames.typeNames[lang]?.[k] || overlayNames.typeNames.en?.[k] || null,
       // the game's item ID → its name (Gen 3–5 tables; Gen 1/2 items have no table)
       itemName: (id, gen) => {
         const key = items[`gen${gen}`]?.[id];

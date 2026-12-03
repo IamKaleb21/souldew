@@ -614,9 +614,10 @@ export async function startFakeAccounts({ port = 0 } = {}) {
 
     // ---- §7 reports ----
     if (path === '/v1/reports' && req.method === 'POST') {
-      if (unknown(body, ['user_id', 'target', 'reason', 'note'])) return err(res, 400, 'unknown_field');
+      // (HUB.md §10: a hub item by ref_id – a message, comment, run, lobby or template – with or without its author)
+      if (unknown(body, ['user_id', 'target', 'reason', 'note', 'ref_id'])) return err(res, 400, 'unknown_field');
       if (body.user_id === u.id) return err(res, 400, 'invalid_field', { field: 'user_id' });
-      if (!f.users.has(body.user_id)) return err(res, 404, 'not_found');
+      if (body.user_id !== undefined ? !f.users.has(body.user_id) : !body.ref_id) return err(res, 404, 'not_found');
       f.reports.push({ ...body, by: u.id });
       return json(res, 201, { ok: true, id: rid('rep') });
     }
@@ -681,6 +682,8 @@ export async function startFakeAccounts({ port = 0 } = {}) {
         watermark_id: 'wm_fake', key_id: id, preview_key: randomBytes(32).toString('base64url'), expires_at: iso(u.preview.expires), offline_grace: false,
         files: [{ path: 'skins/ember.css', url: q('skins/ember.css') }, { path: 'https://evil.example/x', url: 'https://evil.example/x' }] });
     }
+    // more routes from a test (the Community Hub's fake, test/fixtures/fakehub.mjs): handled when it returns true
+    if (f.extra && (await f.extra({ req, res, path, q, body, u, json: (status, b) => json(res, status, b), err: (status, code, extra) => err(res, status, code, extra), card }))) return undefined;
     return err(res, 404, 'not_found');
   }
   function joinView(j) {

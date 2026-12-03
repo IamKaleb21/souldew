@@ -22,6 +22,15 @@ import {
   PROFILE_VISIBILITY, PRESENCE_VISIBILITY, ACCENTS, STATUS_MAX, NAME_MAX, FAVORITE_MAX, RUN_NAME_MAX, SHOWCASE_LAYOUTS,
 } from '../../../shared/social.mjs';
 import { SPECIES_MAX, TRUSTED_NOTE_MAX } from '../../../shared/trustedlines.mjs';
+import { join } from 'node:path';
+import { hubRoutes, createHubMe } from './hub.mjs';
+import { createTemplates } from './hub-templates.mjs';
+import { createHubAuto, appSources } from './hub-auto.mjs';
+import { reportBody } from './hub-clean.mjs';
+import { DATA_DIR, DEV, SHARED_DIR } from '../paths.mjs';
+import { runDir } from '../build.mjs';
+import { catalog as gameCatalog } from '../library.mjs';
+import { runDigests, unlockedAchievements } from '../trophies.mjs';
 
 const ID = '[A-Za-z0-9_-]{3,64}';
 const BODY_LIMIT = 64 * 1024;
@@ -107,7 +116,8 @@ export async function readCapped(r, max) {
  * rotated, signed out) – the encrypted pack cache must go (server/lib/pluspack.mjs wipe). packaged: an installed build (no
  * dev entitlement key, ./enttoken.mjs). fetchImpl / env / now / stats / entKeys: for tests.
  */
-export function createAccounts({ secure = null, port, emit = () => {}, openExternal = null, focus = () => {}, lang = () => 'en', onPackKeyChange = () => {}, fetchImpl = fetch, env = process.env, now = Date.now, stats = currentStats, choices = editorChoices, numbers = trustedNumbers, packaged = isPackagedBuild(), entKeys = null } = {}) {
+export function createAccounts({ secure = null, port, emit = () => {}, openExternal = null, focus = () => {}, lang = () => 'en', onPackKeyChange = () => {}, fetchImpl = fetch, env = process.env, now = Date.now, stats = currentStats, choices = editorChoices, numbers = trustedNumbers, packaged = isPackagedBuild(), entKeys = null,
+  hubDir = join(DATA_DIR, DEV ? 'runs' : ''), hubSources = null } = {}) {
   const service = accountsBase(env);
   const trusted = entKeys || entitlementKeys({ env, packaged });
   const store = createTokenStore(secure);
@@ -117,6 +127,8 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
   let pending = null;
   let catalog = null;
   let catalogAt = 0;
+  let hubAuto = null; // the Community Hub's automatic posting (./hub-auto.mjs) – made below, once `call` exists
+  let hubMe = null;
   const session = createSession({
     store, port, fetchImpl, env, now,
     toAccount: (a) => brief(cleanMe(a, service)),
@@ -127,6 +139,8 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
         own = null;
         stopHeartbeat();
         dropPackKey();
+        hubAuto?.reset();
+        hubMe?.clear();
       }
       emit('account', { kind: 'session' });
     },
@@ -360,6 +374,7 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
       }
       lastBeat = now();
       await uploadStats();
+      await hubAuto.tick();
     } catch (e) {
       console.warn('account heartbeat failed –', e.code || e.name);
     }
@@ -414,6 +429,8 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
     const next = { state, game: g?.title && g.system ? g : null, run: r?.name ? r : null, location: withoutFileNames(b.location, 40) || null };
     if (next.state === 'in_run' && !next.run) next.state = next.game ? 'playing' : 'online';
     if (next.state === 'playing' && !next.game) next.state = 'online';
+    // the open run on this computer (its id and the player's slot) is for the hub's live upload only – never sent as presence
+    hubAuto?.report(next.state === 'in_run' && b.run && typeof b.run === 'object' ? { id: b.run.id, slot: b.run.slot } : null, next.location);
     const wasAlive = now() - reportAt < PAGE_ALIVE;
     const changed = JSON.stringify(next) !== JSON.stringify(report);
     report = next;
@@ -642,12 +659,8 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
   route('POST', '/reports', async (req) => {
     signedIn();
     const b = await readJson(req);
-    const body = {
-      user_id: idOf(b.userId), target: oneOf(b.target, ['profile', 'status', 'name', 'other'], 'profile'),
-      reason: oneOf(b.reason, ['spam', 'harassment', 'hate', 'impersonation', 'inappropriate', 'other'], 'other'),
-    };
-    const note = typeof b.note === 'string' ? b.note.replace(/\r\n?/g, '\n').split('\n').slice(0, 6).map((l) => cleanText(l, 300)).join('\n').slice(0, 300).trim() : '';
-    if (note) body.note = note;
+    // a profile (user_id) or – the Community Hub, docs/HUB.md §10 – a message, comment, run, lobby or template (ref_id)
+    const body = reportBody({ target: b.target ?? 'profile', ref_id: b.refId ?? b.ref_id, user_id: b.userId ?? b.user_id, reason: b.reason, note: b.note });
     const r = await call(API.reports, { method: 'POST', json: body });
     return { ok: true, duplicate: r.duplicate === true };
   });
@@ -969,6 +982,7 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
    */
   async function goOffline(ms = OFFLINE_DELETE_MS) {
     stopHeartbeat();
+    hubAuto?.stop().catch(() => {});
     if (!session.signedIn || !lastSent) return false;
     lastSent = null;
     let t = null;
@@ -985,6 +999,23 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
   function close() {
     goOffline().catch(() => {});
   }
+
+  // ---- Community Hub (docs/HUB.md): /api/account/hub/* – ./hub.mjs, ./hub-templates.mjs, ./hub-auto.mjs ---------------
+  hubMe = createHubMe({ call, now });
+  const src = hubSources || appSources({ runDir, catalog: gameCatalog, sharedDir: SHARED_DIR });
+  hubAuto = createHubAuto({
+    file: join(hubDir, 'hub-auto.json'), call, hubMe, signedIn: () => session.signedIn, accountId, now,
+    digests: src.digests || runDigests, readRun: src.readRun, trophies: src.trophies || unlockedAchievements, gameOf: src.gameOf, speciesName: src.speciesName,
+  });
+  const templates = createTemplates({ file: join(hubDir, 'hub-templates.json'), call, signedIn: () => session.signedIn, accountId, service, now });
+  templates.routes(route, readJson);
+  hubRoutes({ route, signedIn, call, readJson, service, hubMe, auto: hubAuto });
+  // the wizard notes which template and weekly challenge a new run started from (posted with the run when it ends)
+  route('POST', '/hub/run-meta', async (req) => {
+    const b = await readJson(req);
+    hubAuto.noteRun(typeof b.runId === 'string' ? b.runId : '', { template: b.template, challengeWeek: b.challengeWeek });
+    return { ok: true };
+  });
 
   /** For "Save diagnostics": signed in yes / no and the tier – nothing else. */
   const diagnostics = () => ({ signedIn: session.signedIn, tier: session.signedIn ? own?.tier || session.publicState().account?.tier || 'none' : null });

@@ -1,0 +1,241 @@
+// The Community Hub through the local server (server/lib/accounts/hub*.mjs) against a fake of the accounts service
+// (test/fixtures/fakeaccounts.mjs + fakehub.mjs – never the real one): signed out nothing is asked, answers are rebuilt
+// (no foreign links, file names, out-of-range numbers or unknown fields reach the page), bodies are checked before they
+// leave, hub reports go out with their target, and "My templates" work signed out and move to the account once.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const DATA = mkdtempSync(join(tmpdir(), 'souldew-hub-'));
+process.env.SLS_DATA_DIR = DATA;
+const { startFakeAccounts } = await import('./fixtures/fakeaccounts.mjs');
+const { attachFakeHub } = await import('./fixtures/fakehub.mjs');
+const fake = await startFakeAccounts();
+const hub = attachFakeHub(fake);
+process.env.SLS_ACCOUNTS_URL = fake.base;
+process.env.SLS_ACCOUNTS_DEV_ENT_KEY = fake.ent.publicKey;
+const { startServer } = await import('../server/app.mjs');
+const { clientKey } = await import('../server/lib/accounts/hub-templates.mjs');
+
+const robin = fake.addUser({ handle: 'robin', display_name: 'Robin' });
+const kim = fake.addUser({ handle: 'kimchi', display_name: 'Kim' });
+fake.befriend(robin.id, kim.id);
+
+const servers = [];
+async function app() {
+  const { server, port } = await startServer({ port: 0, background: false });
+  servers.push(server);
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: { 'x-soullink': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text();
+    let data = text;
+    try {
+      data = JSON.parse(text);
+    } catch {}
+    return { status: r.status, body: data, text };
+  };
+  const a = {
+    get: (p) => call('GET', p), post: (p, b = {}) => call('POST', p, b), patch: (p, b) => call('PATCH', p, b), put: (p, b) => call('PUT', p, b), del: (p, b) => call('DELETE', p, b),
+    async signIn(user) {
+      const { body } = await a.post('/api/account/login');
+      fake.nextLogin = user.id;
+      await fake.browse(body.url);
+    },
+  };
+  return a;
+}
+const quiet = async (fn) => {
+  const { error, warn } = console;
+  console.error = () => {};
+  console.warn = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = error;
+    console.warn = warn;
+  }
+};
+
+after(async () => {
+  for (const s of servers) s.close();
+  await fake.close();
+  rmSync(DATA, { recursive: true, force: true });
+});
+
+const tpl = (name, keys = { dupes: 'both', levelCaps: true }) => ({ name, mode: 'soullink', keys, modes: [], app_version: '3.0.3' });
+
+test('signed out: the hub asks nothing, the templates stay on this computer', async () => {
+  const a = await app();
+  const mark = fake.log.length;
+  for (const p of ['/api/account/hub/me', '/api/account/hub/feed', '/api/account/hub/lobbies', '/api/account/hub/challenge', `/api/account/hub/users/${robin.id}/runs`]) {
+    const r = await quiet(() => a.get(p));
+    assert.deepEqual([r.status, r.body.code], [401, 'acctSignedOut'], p);
+  }
+  assert.deepEqual((await quiet(() => a.get('/api/account/hub/templates?scope=popular'))).body.code, 'acctSignedOut', 'browsing others needs the account');
+  const made = await a.post('/api/account/hub/templates', tpl('Classic duo'));
+  assert.equal(made.status, 200);
+  assert.match(made.body.template.id, /^l-[a-f0-9]{12}$/);
+  assert.equal(made.body.template.visibility, 'private');
+  assert.equal(made.body.template.local, true);
+  const id = made.body.template.id;
+  // rename, change the rules (a new version), duplicate, list
+  assert.equal((await a.patch(`/api/account/hub/templates/${id}`, { name: 'Classic duo v2' })).body.template.version, 1);
+  assert.equal((await a.patch(`/api/account/hub/templates/${id}`, { keys: { dupes: 'off' } })).body.template.version, 2);
+  const dup = (await a.post(`/api/account/hub/templates/${id}/duplicate`, { name: 'Copy' })).body.template;
+  assert.equal(dup.name, 'Copy');
+  assert.deepEqual(dup.keys, { dupes: 'off' });
+  const list = (await a.get('/api/account/hub/templates')).body;
+  assert.equal(list.local, true);
+  assert.deepEqual(list.templates.map((t) => t.name).sort(), ['Classic duo v2', 'Copy']);
+  // sharing needs the account
+  assert.equal((await quiet(() => a.patch(`/api/account/hub/templates/${id}`, { visibility: 'public' }))).status, 401);
+  // a body the service would refuse is refused here
+  const bad = await quiet(() => a.post('/api/account/hub/templates', { ...tpl('x'), keys: { 'bad key': true } }));
+  assert.deepEqual([bad.status, bad.body.vars?.field], [400, 'keys']);
+  assert.equal((await quiet(() => a.post('/api/account/hub/templates', { ...tpl(''), name: '   ' }))).body.vars?.field, 'name');
+  await a.del(`/api/account/hub/templates/${dup.id}`);
+  assert.equal((await a.get('/api/account/hub/templates')).body.templates.length, 1);
+  assert.equal(fake.log.length, mark, 'not a single request to the accounts service');
+  assert.ok(existsSync(join(DATA, 'hub-templates.json')));
+  assert.doesNotMatch(readFileSync(join(DATA, 'hub-templates.json'), 'utf8'), /robin|token/i);
+});
+
+test('signed in: the local templates go up once (client_key), then the account holds them', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin);
+  const list = (await a.get('/api/account/hub/templates')).body;
+  assert.equal(list.local, false);
+  const posts = hub.log.filter((l) => l.method === 'POST' && l.path === '/v1/hub/templates');
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].body.client_key, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(posts[0].body.visibility, 'private');
+  assert.deepEqual(list.templates.map((t) => t.name), ['Classic duo v2']);
+  assert.ok(!list.templates[0].local, 'now the account’s');
+  // the second look doesn't upload again; the file keeps no local one any more
+  await a.get('/api/account/hub/templates');
+  assert.equal(hub.log.filter((l) => l.method === 'POST' && l.path === '/v1/hub/templates').length, 1);
+  assert.deepEqual(JSON.parse(readFileSync(join(DATA, 'hub-templates.json'), 'utf8')).local, []);
+  assert.notEqual(clientKey('l-000000000000', robin.id), clientKey('l-000000000000', kim.id), 'a key per account');
+  // the account's copy is kept for when the service can't be reached
+  fake.offlinePaths.add('/v1/hub/templates');
+  const off = (await quiet(() => a.get('/api/account/hub/templates'))).body;
+  assert.equal(off.offline, true);
+  assert.deepEqual(off.templates.map((t) => t.name), ['Classic duo v2']);
+  // made offline: kept here, uploaded with the next look
+  const offMade = (await quiet(() => a.post('/api/account/hub/templates', tpl('Made offline')))).body;
+  assert.equal(offMade.template.local, true);
+  fake.offlinePaths.delete('/v1/hub/templates');
+  const back = (await a.get('/api/account/hub/templates')).body;
+  assert.deepEqual(back.templates.map((t) => t.name).sort(), ['Classic duo v2', 'Made offline']);
+  assert.ok(back.templates.every((t) => !t.local));
+  await a.post('/api/account/logout');
+});
+
+test('templates of others: save a copy with credit, update it, use it', async () => {
+  const a = await app();
+  await a.signIn(kim);
+  hub.setup(kim);
+  const shared = (await a.post('/api/account/hub/templates', { ...tpl('Kim’s hardcore', { dupes: 'both', hardCap: true, levelCaps: true }), visibility: 'public', description: 'Line one\nLine two' })).body.template;
+  assert.equal(shared.visibility, 'public');
+  assert.equal(shared.description, 'Line one\nLine two');
+  await a.post('/api/account/logout');
+  await a.signIn(robin);
+  const popular = (await a.get('/api/account/hub/templates?scope=popular')).body.templates;
+  assert.ok(popular.some((t) => t.id === shared.id && t.author?.name === 'Kim'));
+  const copy = (await a.post(`/api/account/hub/templates/${shared.id}/save`)).body.template;
+  assert.equal(copy.saved_from.id, shared.id);
+  assert.equal(copy.saved_from.author.name, 'Kim');
+  assert.equal(copy.visibility, 'private');
+  assert.equal((await a.post(`/api/account/hub/templates/${copy.id}/use`)).body.template.id, copy.id);
+  assert.equal((await a.post(`/api/account/hub/templates/${copy.id}/update-copy`)).status, 200);
+  const q = hub.log.filter((l) => l.path === '/v1/hub/templates' && l.method === 'GET').at(-1);
+  await a.get('/api/account/hub/templates?scope=popular&q=hard&game_id=pokemon-emerald&mode=soullink&evil=1');
+  const sent = hub.log.filter((l) => l.path === '/v1/hub/templates' && l.method === 'GET').at(-1);
+  assert.notEqual(sent, q);
+  assert.deepEqual(sent.query, { scope: 'popular', q: 'hard', game_id: 'pokemon-emerald', mode: 'soullink' }, 'only the known filters go out');
+  await a.post('/api/account/logout');
+});
+
+test('answers are rebuilt: no foreign links, file names, odd numbers or unknown fields reach the page', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin, { chronicle: 'friends' });
+  hub.runs.push({
+    id: 'r_evil', owner: robin.id, client_key: 'x'.repeat(10), name: 'Robin & Kim', game: 'Emerald', game_id: 'pokemon-emerald', system: 'gba', mode: 'soullink', result: 'won',
+    ended_at: '2026-11-30T20:00:00Z', duration_min: 99999999, badges: 99, deaths: -3, partner_count: 9,
+    team: [{ dex: 9999, nick: 'x' }, { dex: 25, nick: 'Sparky<b>', level: 500, form: '../x', shiny: 'yes' }], graveyard: [{ dex: 1, cause: 'a'.repeat(200) }],
+    rules: { template: { id: 't_1', name: 'T', version: 2 }, changed: true, keys: { dupes: 'both', 'bad key': 1, cheats: { x: 1 } }, modes: ['roulette', 'BAD MODE'] },
+    secret: 'nope', discord_url: 'javascript:alert(1)', reactions: { gg: 3, evil: 4 }, my_reactions: ['gg', 'evil'],
+  });
+  const r = (await a.get(`/api/account/hub/users/${robin.id}/runs?mode=nonsense`)).body;
+  const run = r.runs.find((x) => x.id === 'r_evil');
+  assert.equal(run.duration_min, 0, 'out of range → 0');
+  assert.equal(run.badges, 0);
+  assert.equal(run.partner_count, 0);
+  assert.deepEqual(run.team, [{ dex: 25, nick: 'Sparky<b>', level: null, form: null, shiny: false }]);
+  assert.equal(run.graveyard[0].cause.length, 40);
+  assert.deepEqual(run.rules.keys, { dupes: 'both' });
+  assert.deepEqual(run.rules.modes, ['roulette']);
+  assert.deepEqual(run.reactions, { gg: 3, f: 0, heart: 0, wow: 0, laugh: 0 });
+  assert.deepEqual(run.my_reactions, ['gg']);
+  assert.equal(run.secret, undefined);
+  assert.equal(run.owner.name, 'Robin');
+  assert.match(run.owner.avatar || '', /^\/api\/account\/avatar\?/, 'avatars through this server');
+  assert.equal(hub.log.at(-1).query.mode, 'all', 'an unknown filter goes out as its default');
+  await a.post('/api/account/logout');
+});
+
+test('bodies are checked before they leave; reports carry the hub target', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  const mark = hub.log.length;
+  const cases = [
+    ['PUT', '/api/account/hub/me', { chronicle: 'everyone' }, 'chronicle'],
+    ['PUT', '/api/account/hub/me', { accept_rules: false }, 'accept_rules'],
+    ['POST', '/api/account/hub/lobbies', { title: 'Tonight', game: 'Emerald', mode: 'soullink', seats: 7, langs: ['en'], tz_offset: 60, style: 'chill' }, 'seats'],
+    ['POST', '/api/account/hub/lobbies', { title: 'Tonight', game: 'Emerald', mode: 'soullink', seats: 2, langs: ['english'], tz_offset: 60, style: 'chill' }, 'langs'],
+    ['POST', `/api/account/hub/runs/r_1/comments`, { body: 'a\nb\nc\nd\ne' }, 'body'],
+    ['POST', '/api/account/hub/channels/general/messages', { body: '' }, 'body'],
+    ['POST', '/api/account/hub/runs', { client_key: 'short', mode: 'soullink', result: 'won', ended_at: '2026-11-30T20:00:00Z' }, 'client_key'],
+  ];
+  for (const [method, p, body, field] of cases) {
+    const r = await quiet(() => (method === 'PUT' ? a.put(p, body) : a.post(p, body)));
+    assert.deepEqual([r.status, r.body.vars?.field], [400, field], `${method} ${p} ${field}`);
+  }
+  // (the heartbeat's own look at the hub settings may come in between)
+  assert.deepEqual(hub.log.slice(mark).filter((l) => !(l.method === 'GET' && l.path === '/v1/hub/me')), [], 'none of them reached the service');
+  // the settings: a whitelisted body, the answer cleaned
+  const me = (await a.put('/api/account/hub/me', { wall: 'public', feed: true, extra: 'x' })).body;
+  assert.equal(me.settings.wall, 'public');
+  assert.deepEqual(Object.keys(hub.log.at(-1).body).sort(), ['feed', 'wall']);
+  // a lobby: what goes out has the contract's fields only
+  const lobby = (await a.post('/api/account/hub/lobbies', { title: '  Emerald tonight  ', game: 'Emerald – robin.gba', game_id: 'pokemon-emerald', mode: 'soullink', seats: 2, langs: ['en', 'de'], tz_offset: 60, style: 'chill',
+    rules: { template_id: 't_abc', keys: { dupes: 'both', 'x y': 1 }, modes: [] }, host: 'kim', rules_text: 'No legendaries\nFun' })).body.lobby;
+  const sent = hub.log.at(-1).body;
+  assert.equal(sent.title, 'Emerald tonight');
+  assert.equal(sent.game, 'Emerald', 'no file names');
+  assert.equal(sent.host, undefined);
+  assert.deepEqual(sent.rules.keys, { dupes: 'both' });
+  assert.equal(lobby.title, 'Emerald tonight');
+  // joining hands the wizard its prefill
+  await a.post('/api/account/logout');
+  await a.signIn(kim);
+  const join = (await a.post(`/api/account/hub/lobbies/${lobby.id}/join`)).body;
+  assert.deepEqual(join.prefill.rules.keys, { dupes: 'both' });
+  assert.equal(join.prefill.lobby_id, lobby.id);
+  assert.equal(join.prefill.game_id, 'pokemon-emerald');
+  // a report about a message: target and ref_id go out
+  const rep = await a.post('/api/account/reports', { target: 'message', refId: 'm_12345', userId: robin.id, reason: 'spam', note: 'the 5 before it' });
+  assert.equal(rep.status, 200);
+  const sentReport = fake.reports.at(-1);
+  assert.equal(sentReport.target, 'message');
+  assert.equal(sentReport.ref_id, 'm_12345');
+  assert.equal(sentReport.reason, 'spam');
+  // the old profile report still works
+  assert.equal((await a.post('/api/account/reports', { userId: robin.id, reason: 'impersonation' })).status, 200);
+  await a.post('/api/account/logout');
+});

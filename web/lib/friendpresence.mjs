@@ -51,7 +51,9 @@ export function presenceFrom({ route, session, manifest, doc, me, taken = [] }) 
       const location = where?.id != null ? locationName(where.gen, where.id) : null;
       return {
         state: 'in_run', game,
-        run: { name: manifest.name || '', mode: wireMode(manifest), freeSlot, joinable: freeSlot && askToJoinAllowed() },
+        // (id and slot stay on this computer: the local server's Community Hub live upload reads the open run with them –
+        // server/lib/accounts/hub-auto.mjs; the presence sent to the service never has them)
+        run: { name: manifest.name || '', mode: wireMode(manifest), freeSlot, joinable: freeSlot && askToJoinAllowed(), id: manifest.id, slot: me || null },
         ...(location ? { location: String(location).slice(0, 40) } : {}),
       };
     }

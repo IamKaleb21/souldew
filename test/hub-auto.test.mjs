@@ -1,0 +1,200 @@
+// What the app posts to the Community Hub by itself (server/lib/accounts/hub-auto.mjs): nothing before the hub is set
+// up or while a setting is off, runs and badges from before are history, an ended run goes out once (same client_key),
+// badges only while the feed is on, the live run every `every` seconds while it is open and live watching is on – and it
+// comes down when the run closes, the setting goes off or the app quits. No file names leave.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createHubAuto, runKey, teamOf, graveyardOf, boardOf, playMinutesOf } from '../server/lib/accounts/hub-auto.mjs';
+
+const DIR = mkdtempSync(join(tmpdir(), 'souldew-hubauto-'));
+test.after(() => rmSync(DIR, { recursive: true, force: true }));
+
+const NOW = Date.parse('2026-12-01T20:00:00Z');
+function digest(o = {}) {
+  return {
+    id: 'a1b2c3d4', name: 'Robin & Kim – emerald.gba', mode: 'soullink', players: 2, me: 'p1', names: { p1: 'Robin', p2: 'Kim' }, gameId: 'pokemon-emerald',
+    createdAt: NOW - 86400000, status: null, badges: 0, badgeAt: {}, deaths: [], lives: { p1: { badges: 0, party: [{ species: 258, level: 16, nick: 'Mudkip' }] }, p2: { badges: 0, party: [{ species: 252, level: 15 }] } },
+    catches: [{ area: 'route-101', areaName: 'Route 101', species: 258, nickname: 'Mudkip', level: 16, dead: false }], archived: false, ...o,
+  };
+}
+const entries = {
+  rules: { v: { dupes: 'both', levelCaps: true, hardCap: true, rev: 5, sig: 'x', cheatSet: 'all' } },
+  'live:p1': { v: { playTime: { h: 3, m: 12 }, party: [{ species: 258, level: 16, area: 'route-101' }] } },
+  'enc:route-101:p1': { v: { outcome: 'caught', species: 258, at: NOW - 5000 } },
+  'enc:route-101:p2': { v: { outcome: 'caught', species: 252, at: NOW - 4000 } },
+  'enc:route-102:p1': { v: { outcome: 'caught', species: 261, at: NOW - 3000 } },
+  'enc:route-102:p2': { v: { outcome: 'caught', species: 263, at: NOW - 2000 } },
+  'pair:route-102': { v: { state: 'dead' } },
+  'area:route-101': { v: { name: 'Route 101' } },
+};
+
+function setup({ settings = {}, ready = true, list = () => [digest()] } = {}) {
+  const calls = [];
+  const fail = new Map();
+  let clock = NOW;
+  const me = { settings: { age_band: ready ? '16_plus' : null, rules_accepted: ready, chronicle: 'off', feed: false, live_watch: 'off', wall: 'friends', public_profile: false, ...settings } };
+  const hubMe = { get: async () => me, peek: () => me, set: () => {}, clear: () => {} };
+  const timers = [];
+  const call = async (path, opts = {}) => {
+    calls.push({ path, method: opts.method || 'GET', json: opts.json });
+    const f = fail.get(path);
+    if (f) throw f;
+    return path === '/v1/hub/live' && opts.method === 'PUT' ? { ok: true, every: 20 } : { ok: true };
+  };
+  let signed = true;
+  const auto = createHubAuto({
+    file: join(DIR, `auto-${Math.random().toString(36).slice(2)}.json`), call, hubMe, signedIn: () => signed, accountId: () => 'u_robin', digests: () => list(),
+    readRun: () => ({ manifest: { id: 'a1b2c3d4', mode: 'soullink', name: 'x' }, entries }), trophies: () => ['firstCatch', 'gymLeader'],
+    gameOf: () => ({ title: 'Emerald', system: 'gba' }), speciesName: (d) => ({ 95: 'Onix' }[d] || ''), now: () => clock,
+    setTimer: (fn, ms) => {
+      const t = { fn, ms, unref() {} };
+      timers.push(t);
+      return t;
+    },
+    clearTimer: (t) => {
+      const i = timers.indexOf(t);
+      if (i >= 0) timers.splice(i, 1);
+    },
+  });
+  return { auto, calls, me, fail, timers, tick: (ms) => { clock += ms; }, signOut: () => { signed = false; } };
+}
+const settle = () => new Promise((r) => setImmediate(r));
+
+test('nothing goes out before the hub is set up, or while chronicle and feed are off', async () => {
+  const list = [digest()];
+  const s = setup({ ready: false, list: () => list });
+  await s.auto.tick();
+  assert.deepEqual(s.calls, []);
+  const off = setup({ list: () => list });
+  await off.auto.tick(); // the first look only notes where everything stands
+  list[0] = digest({ badges: 2, badgeAt: { 1: NOW, 2: NOW }, status: { state: 'won', at: NOW + 1000 } });
+  await off.auto.tick();
+  assert.deepEqual(off.calls, [], 'chronicle and feed off: not a single post');
+});
+
+test('runs and badges from before the hub are history; an ended run is posted once, with its rules and no file names', async () => {
+  const list = [digest({ id: 'oldoldol', badges: 3, status: { state: 'won', at: NOW - 86400000 * 3 } }), digest()];
+  const s = setup({ settings: { chronicle: 'friends', feed: true }, list: () => list });
+  await s.auto.tick();
+  assert.deepEqual(s.calls.filter((c) => c.path !== '/v1/hub/me/trophies'), [], 'the first look posts nothing old');
+  assert.ok(s.calls.some((c) => c.path === '/v1/hub/me/trophies'), 'the trophies for the comparison');
+  // a badge, then the run is won
+  list[1] = digest({ badges: 1, badgeAt: { 1: NOW }, lives: { p1: { badges: 1, party: [{ species: 258, level: 16, nick: 'Mudkip' }] } } });
+  await s.auto.tick();
+  const badge = s.calls.find((c) => c.path === '/v1/hub/events');
+  assert.deepEqual(badge.json, { kind: 'badge', game: 'Emerald', number: 1, run_name: 'Robin & Kim', game_id: 'pokemon-emerald' });
+  list[1] = digest({
+    badges: 1, deaths: [{ area: 'route-102' }], status: { state: 'failed', at: NOW + 60000 },
+    catches: [{ area: 'route-102', areaName: 'Route 102', species: 261, nickname: 'Pooch', level: 9, dead: true, deathLevel: 9, killer: { species: 95, level: 14 } }],
+  });
+  await s.auto.tick();
+  await s.auto.tick();
+  const runs = s.calls.filter((c) => c.path === '/v1/hub/runs');
+  assert.equal(runs.length, 1, 'once');
+  const r = runs[0].json;
+  assert.equal(r.client_key, runKey('a1b2c3d4', 'u_robin'));
+  assert.equal(r.result, 'failed');
+  assert.equal(r.name, 'Robin & Kim', 'the ROM name is left out');
+  assert.equal(r.game, 'Emerald');
+  assert.equal(r.system, 'gba');
+  assert.equal(r.duration_min, 192);
+  assert.equal(r.partner_count, 1);
+  assert.deepEqual(r.graveyard, [{ dex: 261, nick: 'Pooch', level: 9, cause: 'Lv. 14 Onix', where: 'Route 102' }]);
+  assert.deepEqual(r.rules.keys, { dupes: 'both', levelCaps: true, hardCap: true, cheatSet: 'all' }, 'the rule values, never the host’s signature');
+  assert.doesNotMatch(JSON.stringify(s.calls), /\.gba|\/Users|\\\\/);
+});
+
+test('a run that ended while offline goes out next time; a run noted with a template and the weekly challenge carries them', async () => {
+  const list = [digest()];
+  const s = setup({ settings: { chronicle: 'public' }, list: () => list });
+  await s.auto.tick();
+  s.auto.noteRun('a1b2c3d4', { template: { id: 't_hardcore', version: 3 }, challengeWeek: '2026-W49' });
+  list[0] = digest({ status: { state: 'won', at: NOW + 1000 } });
+  s.fail.set('/v1/hub/runs', Object.assign(new Error('offline'), { code: 'acctOffline' }));
+  await s.auto.tick();
+  s.fail.delete('/v1/hub/runs');
+  await s.auto.tick();
+  const runs = s.calls.filter((c) => c.path === '/v1/hub/runs');
+  assert.equal(runs.length, 2, 'tried, then sent');
+  assert.equal(runs[1].json.rules.template_id, 't_hardcore');
+  assert.equal(runs[1].json.rules.template_version, 3);
+  assert.equal(runs[1].json.challenge_week, '2026-W49');
+  assert.equal(runs[1].json.result, 'won');
+  await s.auto.tick();
+  assert.equal(s.calls.filter((c) => c.path === '/v1/hub/runs').length, 2);
+});
+
+test('the live run: every `every` seconds while open and allowed, down when it closes, the setting goes off or the app quits', async () => {
+  const s = setup({ settings: { live_watch: 'friends' } });
+  s.auto.report({ id: 'a1b2c3d4', slot: 'p1' }, 'Route 102');
+  await settle();
+  assert.equal(s.timers.length, 1);
+  assert.equal(s.timers[0].ms, 0, 'right away');
+  await s.timers.shift().fn();
+  const put = s.calls.find((c) => c.path === '/v1/hub/live' && c.method === 'PUT');
+  assert.equal(put.json.location, 'Route 102');
+  assert.equal(put.json.run_name, 'Robin & Kim');
+  assert.equal(put.json.minutes, 192);
+  assert.deepEqual(put.json.team, [{ dex: 258, level: 16, nick: 'Mudkip' }]);
+  assert.deepEqual(put.json.partners, [{ team: [{ dex: 252, level: 15 }] }]);
+  assert.deepEqual(put.json.board, [{ area: 'Route 101', mons: [258, 252], state: 'alive' }, { area: 'route-102', mons: [261, 263], state: 'dead' }]);
+  assert.equal(s.timers[0].ms, 20000, 'next one when the service says');
+  // the setting goes off → down at once
+  s.me.settings.live_watch = 'off';
+  s.auto.settingsChanged(s.me);
+  await settle();
+  assert.ok(s.calls.some((c) => c.path === '/v1/hub/live' && c.method === 'DELETE'));
+  assert.equal(s.timers.length, 0);
+  // on again, then the run closes
+  s.me.settings.live_watch = 'friends';
+  s.auto.settingsChanged(s.me);
+  await s.timers.shift().fn();
+  const n = s.calls.filter((c) => c.method === 'DELETE').length;
+  s.auto.report(null);
+  await settle();
+  assert.equal(s.calls.filter((c) => c.method === 'DELETE').length, n + 1, 'closed: taken down');
+  // open again, the page goes quiet for 3 minutes: down
+  s.auto.report({ id: 'a1b2c3d4', slot: 'p1' });
+  await settle();
+  await s.timers.shift().fn();
+  s.tick(4 * 60000);
+  await s.timers.shift().fn();
+  assert.equal(s.calls.filter((c) => c.method === 'DELETE').length, n + 2);
+  // quitting takes it down
+  s.auto.report({ id: 'a1b2c3d4', slot: 'p1' });
+  await settle();
+  await s.timers.shift().fn();
+  await s.auto.stop();
+  assert.equal(s.calls.filter((c) => c.method === 'DELETE').length, n + 3);
+});
+
+test('live watching off: nothing is uploaded; signed out: nothing at all', async () => {
+  const s = setup();
+  s.auto.report({ id: 'a1b2c3d4', slot: 'p1' });
+  await settle();
+  await s.timers.shift()?.fn();
+  assert.deepEqual(s.calls.filter((c) => c.path === '/v1/hub/live'), []);
+  const out = setup({ settings: { live_watch: 'friends' } });
+  out.signOut();
+  out.auto.report({ id: 'a1b2c3d4', slot: 'p1' });
+  await out.auto.tick();
+  assert.deepEqual(out.calls, []);
+  assert.equal(out.timers.length, 0);
+  // a run id that isn't one: ignored
+  const odd = setup({ settings: { live_watch: 'friends' } });
+  odd.auto.report({ id: '../../etc', slot: 'p1' });
+  await settle();
+  assert.equal(odd.timers.length, 0);
+});
+
+test('team, graveyard, board and play time from a run', () => {
+  const d = digest({ lives: {}, catches: [{ species: 1, level: 5, dead: false }, { species: 4, level: 9, nickname: 'Char', shiny: true, dead: false }, { species: 7, dead: true, level: 3 }] });
+  assert.deepEqual(teamOf(d), [{ dex: 4, level: 9, nick: 'Char', shiny: true }, { dex: 1, level: 5 }]);
+  assert.deepEqual(graveyardOf(d), [{ dex: 7, level: 3 }]);
+  assert.equal(playMinutesOf({ 'live:p2': { v: { playTime: 3725 } } }, 'p2'), 62);
+  assert.equal(playMinutesOf({}, 'p1'), 0);
+  assert.deepEqual(boardOf(entries, ['p1'], 'p1'), [{ area: 'Route 101', mons: [258], state: 'alive' }, { area: 'route-102', mons: [261], state: 'dead' }]);
+});

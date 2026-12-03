@@ -8,7 +8,7 @@ import { useApp, Modal, openExternal } from '../../lib/ui.mjs';
 import { Icon } from '../../lib/icons.mjs';
 import { t, currentLang } from '../../lib/i18n.mjs';
 import { catalog } from '../../lib/data.mjs';
-import { hub, useHub, withQuery, hubErrorText, hubTrouble } from '../../lib/hubapi.mjs';
+import { hub, useHub, withQuery, hubErrorText, hubTrouble, hubCode } from '../../lib/hubapi.mjs';
 import { parseFindQuery, lobbyQuery, isEmptyQuery } from '../../lib/hubsearch.mjs';
 import { seatsOf, reliabilityText, whenText, tzLabel, localOffset, langName, LOBBY_LANGS, modeName, dayName } from '../../lib/hubview.mjs';
 import { applyTemplate, rulesSummary, differsFrom, skippedText } from '/shared/ruletemplates.mjs';
@@ -41,6 +41,9 @@ export function Reliability({ rel }) {
 const langsText = (l) => [(l.langs || []).map(langName).join(', '), tzLabel(l.tz_offset)].filter(Boolean).join(' · ');
 const factsText = (l) => [gameLabel(l.game_id, l.game), modeName(l.mode), t('hub.lb.playersN', '{n} players', { n: seatsOf(l).seats })].filter(Boolean).join(' · ');
 
+/** A lobby the moderators haven't checked yet – only its host sees it until then. */
+export const isHeld = (l) => !!(l && (l.held || l.state === 'held'));
+
 /** A lobby in the list (and, compact, on Home). onOpen: its page (rules, seats, Join). */
 export function LobbyRow({ lobby: l, compact = false, onOpen }) {
   const summary = rulesSummary(l.rules?.keys, l.rules?.modes, t);
@@ -57,7 +60,7 @@ export function LobbyRow({ lobby: l, compact = false, onOpen }) {
       <div class="hb-lobby-title"><button type="button" class="hb-link-title" onClick=${onOpen}><b>${l.title}</b></button>
         <span class=${`chip hb-style ${l.style === 'hardcore' ? 'hard' : 'chill'}`}>${l.style === 'hardcore' ? t('hub.lb.hardcore', 'Hardcore') : t('hub.lb.chill', 'Chill')}</span>
         ${(fromDiscord || l.discord_url) && html`<${DiscordTag} text=${fromDiscord ? t('hub.lb.fromLfg', 'from #lfg') : t('hub.lb.alsoLfg', 'also in #lfg')} />`}
-        ${l.mine && html`<span class="chip ok">${t('hub.lb.yours', 'Your lobby')}</span>`}${l.joined && !l.mine && html`<span class="chip ok">${t('hub.lb.joined', 'You’re in')}</span>`}</div>
+        ${l.mine && html`<span class="chip ok">${t('hub.lb.yours', 'Your lobby')}</span>`}${isHeld(l) && html`<span class="chip hb-held-chip">${t('hub.lb.heldChip', 'Waiting for the mod team')}</span>`}${l.joined && !l.mine && html`<span class="chip ok">${t('hub.lb.joined', 'You’re in')}</span>`}</div>
       <div class="hb-lobby-facts"><span><${HubIcon} name="ball" size=${12} />${factsText(l)}</span><span><${HubIcon} name="globe" size=${12} />${langsText(l)}</span><span><${HubIcon} name="clock" size=${12} />${whenText(l)}</span></div>
       ${(summary.length > 0 || l.rules?.template) && html`<div class="hb-chips"><${TemplateTag} rules=${l.rules} />${summary.slice(0, 5).map((s) => html`<span class="chip">${s}</span>`)}${summary.length > 5 && html`<span class="chip">+${summary.length - 5}</span>`}</div>`}
     </div>
@@ -84,7 +87,16 @@ function LobbyDetail({ id, onBack }) {
     setBusy(true);
     try {
       if (what === 'join') {
-        const r = await hub('POST', `/lobbies/${encodeURIComponent(l.id)}/join`);
+        let r;
+        try {
+          r = await hub('POST', `/lobbies/${encodeURIComponent(l.id)}/join`);
+        } catch (e) {
+          // a lobby from #lfg is answered on Discord: the hub says so and hands its thread (409 discord_lobby)
+          const url = hubCode(e) === 'discord_lobby' && (e.vars?.url || l.discord_url);
+          if (!url) throw e;
+          toast({ kind: 'warn', title: t('hub.lb.onDiscordTitle', 'This lobby lives on Discord'), text: hubErrorText(e), action: { label: t('hub.lb.openDiscord', 'Answer on Discord'), run: () => openExternal(url) } });
+          return;
+        }
         openWizardWithPrefill({ ...(r.prefill || {}), lobby_id: l.id }, navigate);
         return;
       }
@@ -109,13 +121,15 @@ function LobbyDetail({ id, onBack }) {
   const members = l.members?.length ? l.members : l.host ? [l.host] : [];
   const sameZone = Number(l.tz_offset) === localOffset();
   const open = l.state === 'open';
+  const held = isHeld(l);
   return html`${crumbs}<div class="hb-detail">
     <div class="stack-l">
+      ${held && html`<div class="hb-held hb-held-banner"><${HubIcon} name="hourglass" size=${14} /><span><b>${t('hub.lb.heldTitle', 'Only you can see this lobby for now.')}</b> ${t('hub.lb.heldText', 'A moderator checks new lobbies first – usually a few minutes. It shows up under Find players and in #lfg after that.')}</span></div>`}
       <div class="hb-detail-head"><${Cover} gameId=${l.game_id} large /><div class="stack-s grow"><span class="hb-tagline">${[t('hub.lb.lobby', 'Lobby'), modeName(l.mode), t('hub.lb.playersN', '{n} players', { n: s.seats })].join(' · ')}</span>
         <h1 class="hb-h1">${l.title}</h1>
         <div class="row tight"><span class=${`chip hb-style ${l.style === 'hardcore' ? 'hard' : 'chill'}`}>${l.style === 'hardcore' ? t('hub.lb.hardcore', 'Hardcore') : t('hub.lb.chill', 'Chill')}</span>
           ${l.discord_url && html`<${DiscordTag} text=${l.source === 'discord' ? t('hub.lb.fromLfg', 'from #lfg') : t('hub.lb.mirrored', 'mirrored in #lfg')} />`}
-          ${!open && html`<span class="chip bad">${l.state === 'full' ? t('hub.lb.full', 'full') : t('hub.lb.isClosed', 'closed')}</span>`}</div></div></div>
+          ${!open && !held && html`<span class="chip bad">${l.state === 'full' ? t('hub.lb.full', 'full') : t('hub.lb.isClosed', 'closed')}</span>`}</div></div></div>
       ${l.rules_text && html`<p class="hb-quoteline">“${l.rules_text}”</p>`}
       <section class="hb-sec"><${Head} title=${t('hub.lb.whenWhere', 'When & where')} />
         <dl class="hb-kv"><dt>${t('hub.lb.starts', 'Starts')}</dt><dd>${whenText(l)}</dd>

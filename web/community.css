@@ -559,3 +559,6 @@
   .hb-age, .hb-signedout, .hb-refused { grid-template-columns: minmax(0, 1fr); }
   .hb-run-cols { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* a lobby the moderators haven't checked yet: only its host sees it */
+.hb-held-banner { grid-template-columns: 14px minmax(0, 1fr); margin-top: 0; padding: 10px 12px; border-radius: var(--r-m); background: color-mix(in srgb, var(--warn-ink) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warn-ink) 30%, transparent); }

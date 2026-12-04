@@ -9,7 +9,7 @@ import { api } from '../lib/api.mjs';
 import { serverErrorText } from '../lib/errors.mjs';
 import { gameById, gameTitle, speciesName, hackById, itemName, moveName } from '../lib/data.mjs';
 import { players as getPlayers, live, othersOf, runMode, runSection, runStateId, isTogether, missedQuestion, openAreas, markMissed, locationChoices, areaForCatch, genOfRun, profileOf, rules as getRules, logCheat, logWagerPaid, slotsOf, levelCap, pairState, areaName, dupeOf, areaForPlace, encounter, beforeBalls } from '../lib/run.mjs';
-import { findEntry, readLiveParty, readLiveBattle, playerBattle, withBattleHp, confirmFaints, inBattleFlag, LiveTables, expandedEntry } from '/shared/live/parse.mjs';
+import { findEntry, readLiveParty, readLiveBattle, playerBattle, withBattleHp, confirmFaints, inBattleFlag, LiveTables, expandedEntry, battleEndUnsure } from '/shared/live/parse.mjs';
 import { systemGeneration } from '/shared/romid.mjs';
 import { applyCheat, cheatsFor, cheatBlock, cheatAllowed, bagLayoutKey, CHEATS, readBalls, zCrystals, locateCtrBag, moneyMax } from '/shared/live/cheats.mjs';
 import { CheatMenu, cheatConfirmText, cheatDoneText, cheatFailText } from './cheatmenu.mjs';
@@ -1338,7 +1338,9 @@ export function GameSession({ session, mode }) {
               setBattle(shown.battle);
               // (every poll – a stray reading must not decide whether the battle was a wild one)
               missedTr.current.wait = missedWait(entry.gen); // (the 3DS games file a catch only after its Pokédex and nickname screens)
-              const ended = isRun ? missedTr.current.see(fight, Date.now(), hereNow) : null;
+              // (a battle that only left the panel because nothing changed in it – no battle flag for this game yet – is no
+              // "not caught": it may still be running, #21)
+              const ended = isRun ? missedTr.current.see(fight, Date.now(), hereNow, { unsure: battleEndUnsure(state) }) : null;
               if (ended) wildEndRef.current?.(ended);
               setDemo(!!seen && !fight);
               inBattle = !!seen;

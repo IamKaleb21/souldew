@@ -133,15 +133,17 @@ test('Black 2: the summary screen (flag 0x88C2) is no battle – the catching de
   } finally {
     Date.now = realNow;
   }
-  // another language of the game (its memory may lie elsewhere): an unknown value is left to the copies as before …
+  // another language of the game (its memory lies elsewhere): the English address says nothing – an unknown value is
+  // left to the copies …
   const de = findEntry(TABLE, { platform: 'nds', code: 'IRED' });
   assert.equal(de.scanOnly, true);
   const st = {};
   assert.equal(poll(de, 0x88c2, st)?.enemy?.species, 504);
-  // … until the address has shown both its battle and its overworld value in this session
+  // … and so it stays when the address has shown both of the English values in this session: two words as common as
+  // these pass by anywhere, and trusting them ended a German battle in the middle of it (#21)
   poll(de, 0x2100, st);
   poll(de, 0x2800, st);
-  assert.equal(poll(de, 0x88c2, st), null);
+  assert.equal(poll(de, 0x88c2, st)?.enemy?.species, 504);
 });
 
 test('White: the battle flag ends Juniper\'s catching demo and every battle at once (#9)', () => {

@@ -198,7 +198,16 @@ export function fewestBadges(st) {
 }
 
 /** Is a standing death's record newer than "play on" (the deaths before it don't end the run again)? */
-const afterResume = (st, area) => st.stamp(`pair:${area}`) > st.since;
+/**
+ * The doc time of a death as it was first recorded: the death record's `deadT` once something rewrote the record
+ * (Random link marking it done – linkWrites), else the entry's own time. A rewrite is no new death: "play on" and the
+ * lives rule must not count it as one (it would end the run again).
+ */
+export function deathStamp(st, area) {
+  const t = Number(st.pairs[area]?.deadT);
+  return t > 0 ? t : st.stamp(`pair:${area}`);
+}
+const afterResume = (st, area) => deathStamp(st, area) > st.since;
 
 // ---- Hardcore Roulette --------------------------------------------------------------------------------------------
 
@@ -251,7 +260,7 @@ function firstDeath(st, test, reason) {
   let best = null;
   for (const [area, p] of Object.entries(st.pairs)) {
     if (p.state !== 'dead' || !test(p) || !afterResume(st, area)) continue;
-    const t = st.stamp(`pair:${area}`);
+    const t = deathStamp(st, area);
     if (!best || t < best.t || (t === best.t && area < best.area)) best = { area, t, by: p.by || null };
   }
   return best ? { reason, area: best.area, by: best.by } : null;
@@ -536,7 +545,8 @@ export function linkWrites(st, rec) {
   }
   const p = st.pairs[rec.area];
   const marks = { relink: 'done', ...(roulette && !p.roulette ? { roulette } : {}), ...(blast && !p.bomb ? { bomb: blast } : {}) };
-  if (Object.entries(marks).some(([k, v]) => p[k] !== v)) out[`pair:${rec.area}`] = { ...p, ...marks };
+  // (`deadT`: the death keeps the time it was recorded at – this rewrite comes later, maybe after "play on")
+  if (Object.entries(marks).some(([k, v]) => p[k] !== v)) out[`pair:${rec.area}`] = { ...p, ...marks, deadT: deathStamp(st, rec.area) };
   return out;
 }
 

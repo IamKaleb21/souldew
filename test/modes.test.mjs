@@ -428,6 +428,38 @@ test('random link: the victim is the roulette\'s pick → run over; the bomb on 
   assert.deepEqual(M.drawLink(st(one, PAIR), 'a1', 'z').victims, {});
 });
 
+test('random link after "play on": the pending draw of the death that ended the run doesn\'t end it again (bomb, roulette, lives)', () => {
+  // the bomb's carrier dies (Robin's): the run is over at once – the host draws nothing while it is over, so the death
+  // waits for its Random link draw; "play on", then the host draws and marks the death done: that rewrite is no new death
+  for (const [rules, mark, reason] of [
+    [{ randomLink: true, bomb: true }, (d) => d.set('draw:bomb', { area: 'a2', seq: 3 }), 'bomb'],
+    [{ randomLink: true, roulette: true }, (d) => d.set('draw:roulette', { area: 'a2', seq: 4 }), 'roulette'],
+    [{ randomLink: true, lives: 1 }, () => {}, 'lives'],
+  ]) {
+    const { d } = teams(PAIR, rules);
+    at(() => mark(d));
+    die(d, PAIR, 'a2', 'p2');
+    at(() => R.settleModes(d, PAIR));
+    assert.equal(status(d)?.reason, reason, `${reason}: over`);
+    assert.equal(d.get('pair:a2').relink, 'pending', `${reason}: the draw waits`);
+    at(() => R.resumeRun(d, 'p1'));
+    assert.equal(status(d), null, `${reason}: play on`);
+    const rec = M.drawLink(st(d, PAIR), 'a2', `P-${reason}`);
+    at(() => d.set('draw:link:a2', rec));
+    at(() => d.batch(M.linkWrites(st(d, PAIR), rec)));
+    assert.equal(d.get('pair:a2').relink, 'done');
+    at(() => { R.settleModes(d, PAIR); R.settleLives(d, PAIR); });
+    assert.equal(status(d), null, `${reason}: still going after the draw`);
+    // a real new death after "play on" still counts
+    if (reason === 'bomb') {
+      at(() => d.set('draw:bomb', { area: 'a3', seq: 5 }));
+      die(d, PAIR, 'a3', 'p1');
+      at(() => R.settleModes(d, PAIR));
+      assert.equal(status(d)?.reason, 'bomb', 'the next carrier\'s death ends it');
+    }
+  }
+});
+
 // ---- blame, view, state ---------------------------------------------------------------------------------------------
 
 test('blame: whose Pokémon caused which deaths, the verdict, who ended it', () => {

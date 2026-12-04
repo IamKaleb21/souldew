@@ -15,7 +15,7 @@ import { hostSlotOf, canEditRules, SOULLINK_RULE_KEYS } from '/shared/hostrules.
 import { cleanSummary } from '/shared/monstats.mjs';
 import { clockMinutes, clockParts } from '/shared/clock.mjs';
 import { systemGeneration } from '/shared/romid.mjs';
-import { modeState, deathMarks, modeVerdict, withBombCosts, tightCap, unlinkWrites, relinkPending, offTypeTeam, lotteryType, boxedPick, modeOn, bombBlastOf, NEW_MODES, MODE_REASONS, clampBombLives } from '/shared/modes.mjs';
+import { modeState, deathMarks, deathStamp, modeVerdict, withBombCosts, tightCap, unlinkWrites, relinkPending, offTypeTeam, lotteryType, boxedPick, modeOn, bombBlastOf, NEW_MODES, MODE_REASONS, clampBombLives } from '/shared/modes.mjs';
 
 export { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection, DEFAULT_RULES, RULE_PRESETS, NUZLOCKE_RULES, hostSlotOf, canEditRules };
 // Runs from before 1–4 players were always a pair – the default where no slots/manifest are passed.
@@ -362,7 +362,7 @@ export function markDead(doc, manifest, area, { slot, cause = '', level = null, 
   const where = place?.name ? { gen: place.gen ?? null, id: place.id ?? null, name: String(place.name).slice(0, 40) } : null;
   // the challenge modes (shared/modes.mjs deathMarks): the roulette's pick, the bomb's carrier, a boss battle, a Random
   // link draw still to come – as this computer sees them now; an earlier death's marks (undone since) don't stay
-  const { roulette: _r, bomb: _b, boss: _x, relink: _l, ...rest } = p; // eslint-disable-line no-unused-vars
+  const { roulette: _r, bomb: _b, boss: _x, relink: _l, deadT: _t, ...rest } = p; // eslint-disable-line no-unused-vars
   // (`held`: the marks of a death recorded while the game still showed it – as they were when it fell)
   const marks = Object.fromEntries(Object.entries(held && typeof held === 'object' ? held : deathMarks(modeStateOf(doc, manifest), area, { boss, slot })).filter(([, v]) => v !== null && v !== undefined));
   doc.set(`pair:${area}`, { ...rest, state: 'dead', diedAt: Date.now(), cause, by: slot, level, killer, segment, ...(where ? { place: where } : {}), ...marks });
@@ -393,7 +393,7 @@ export function settleModes(doc, manifest) {
   // bomb's placement, the same on every computer
   if (modeOn(st.rules, 'bomb', st.mode) && bombBlastOf(st.rules) === 'lives') {
     for (const [area, p] of Object.entries(st.pairs)) {
-      if (p.state !== 'dead' || !(Number.isInteger(p.bomb) && p.bomb > 0) || !(st.stamp(`pair:${area}`) > st.since) || doc.get(`feed:bomb-blast-${p.bomb}`, null)) continue;
+      if (p.state !== 'dead' || !(Number.isInteger(p.bomb) && p.bomb > 0) || !(deathStamp(st, area) > st.since) || doc.get(`feed:bomb-blast-${p.bomb}`, null)) continue;
       const n = clampBombLives(st.rules.bombLives);
       feedMsg(doc, manifest, { type: 'mode', mode: 'bomb', area, slot: p.by || null, msg: msg('feed.bombBlast', 'The bomb went off on {area} – it cost {n} lives', { area: { area }, n, count: n }) }, `bomb-blast-${p.bomb}`);
     }
@@ -402,7 +402,7 @@ export function settleModes(doc, manifest) {
   if (!v) return false;
   const slots = slotsOf(manifest);
   const slot = slots.includes(v.by) ? v.by : slots[0];
-  return failRun(doc, manifest, slot, v.reason, { area: v.area }, `mode-${v.reason}-${String(v.area).replace(/[^\w:-]/g, '_')}-${(doc.entries?.[`pair:${v.area}`]?.t || 0).toString(36)}`);
+  return failRun(doc, manifest, slot, v.reason, { area: v.area }, `mode-${v.reason}-${String(v.area).replace(/[^\w:-]/g, '_')}-${deathStamp(st, v.area).toString(36)}`);
 }
 
 /**
@@ -483,7 +483,8 @@ export function settleLives(doc, manifest) {
   const slots = slotsOf(manifest);
   const since = livesSince(doc, manifest);
   const deaths = standingDeathsOf(doc, manifest);
-  const stamp = (d) => stampOf(doc, deathKey(d)) || d.at || 0;
+  // (a death's own time: a death record rewritten later – Random link marking it done – keeps it in `deadT`)
+  const stamp = (d) => (d.area !== undefined && Number(doc.get(`pair:${d.area}`)?.deadT) > 0 ? doc.get(`pair:${d.area}`).deadT : stampOf(doc, deathKey(d))) || d.at || 0;
   for (const [pool, p] of Object.entries(l.pools)) {
     if (!p.out) continue;
     const newest = deaths.filter((d) => poolOf(l, d.slot, slots) === pool)
@@ -1100,7 +1101,7 @@ export function revive(doc, area, manifest) {
   // one of the same Pokémon again (that death first). { refused: 'later' } then, nothing changes.
   const back = manifest ? unlinkWrites(modeStateOf(doc, manifest), area) : {};
   if (back.refused) return back;
-  const { relink: _l, ...rest } = p; // eslint-disable-line no-unused-vars
+  const { relink: _l, deadT: _t, ...rest } = p; // eslint-disable-line no-unused-vars
   doc.batch({ ...back, [`pair:${area}`]: { ...rest, state: 'alive', diedAt: null, cause: '' } });
   undoneDeath(doc, { area }, manifest);
   return {};

@@ -1,5 +1,6 @@
 // Community › Find players: type what you look for ("Emerald SoulLink, German, tonight" – lib/hubsearch.mjs turns it
-// into filters), pick a playstyle, and the open lobbies show – from the app and from #lfg on the souldew Discord. A
+// into filters), pick a playstyle, and the open lobbies show on a departures board (tonight, then later; the 0 on the
+// flaps slashed) – from the app and from #lfg on the souldew Discord. A
 // lobby shows its host's reliability (runs finished, counted by souldew), the seats, and its rules in full before you
 // join; joining opens the new-run wizard with exactly those rules. Opening a lobby starts with the rules: pick one of
 // your templates (or a saved or popular one), tweak it if you like – the lobby then says "changed from template".
@@ -11,6 +12,7 @@ import { catalog } from '../../lib/data.mjs';
 import { hub, useHub, withQuery, hubErrorText, hubTrouble, hubCode } from '../../lib/hubapi.mjs';
 import { parseFindQuery, lobbyQuery, isEmptyQuery } from '../../lib/hubsearch.mjs';
 import { seatsOf, reliabilityText, whenText, tzLabel, localOffset, langName, LOBBY_LANGS, modeName, dayName } from '../../lib/hubview.mjs';
+import { departures } from '../../lib/hubweek.mjs';
 import { applyTemplate, rulesSummary, differsFrom, skippedText } from '/shared/ruletemplates.mjs';
 import { useMyTemplates, browseTemplates } from '../../lib/mytemplates.mjs';
 import { openWizardWithPrefill } from '../../lib/hubprefill.mjs';
@@ -38,36 +40,81 @@ export function Reliability({ rel }) {
     <span class="hb-rel-bar" aria-hidden="true">${Array.from({ length: total }, (_, i) => html`<i class=${i < done ? '' : 'o'} key=${i}></i>`)}</span>${text}</span>`;
 }
 
-const langsText = (l) => [(l.langs || []).map(langName).join(', '), tzLabel(l.tz_offset)].filter(Boolean).join(' · ');
-const factsText = (l) => [gameLabel(l.game_id, l.game), modeName(l.mode), t('hub.lb.playersN', '{n} players', { n: seatsOf(l).seats })].filter(Boolean).join(' · ');
 
 /** A lobby the moderators haven't checked yet – only its host sees it until then. */
 export const isHeld = (l) => !!(l && (l.held || l.state === 'held'));
 
-/** A lobby in the list (and, compact, on Home). onOpen: its page (rules, seats, Join). */
-export function LobbyRow({ lobby: l, compact = false, onOpen }) {
-  const summary = rulesSummary(l.rules?.keys, l.rules?.modes, t);
+// ---- the departures board ----------------------------------------------------------------------------------------
+
+/** Split-flap letters (the 0 slashed, so it never reads as an 8); the words for screen readers stay plain. */
+export function Flap({ text, tone = '', label }) {
+  return html`<span class=${`hb-flap ${tone}`} role="img" aria-label=${label || text}>${[...String(text)].map((ch, i) => html`<i key=${i}>${ch === ' ' ? '\u00a0' : ch}</i>`)}</span>`;
+}
+
+const STATUS_WORD = () => ({ open: t('hub.dep.open', 'OPEN'), boarding: t('hub.dep.boarding', 'BOARDING'), full: t('hub.dep.full', 'FULL'), held: t('hub.dep.held', 'CHECK'), closed: t('hub.dep.closed', 'CLOSED') });
+const STATUS_HINT = () => ({ open: t('hub.dep.openHint', 'Seats free'), boarding: t('hub.dep.boardingHint', 'Starts within 30 minutes'), full: t('hub.dep.fullHint', 'Every seat taken'), held: t('hub.dep.heldHint', 'Only you see it until a moderator checks it'), closed: t('hub.dep.closedHint', 'Closed') });
+
+/** "Tonight", "Tomorrow", "Tue", "any day" – under the time flap. */
+export function dayText(day) {
+  if (day.key === 'tonight') return t('hub.qs.tonight', 'Tonight');
+  if (day.key === 'today') return t('hub.today', 'Today');
+  if (day.key === 'tomorrow') return t('hub.dep.tomorrow', 'Tomorrow');
+  if (day.key === 'weekday') return dayName(day.weekday);
+  return t('hub.dep.any', 'any day');
+}
+
+/**
+ * A lobby on the departures board (row = lib/hubweek.mjs departureOf + the lobby): time, run and host, game and mode,
+ * languages and time zone, seats, status – the whole row opens the lobby (rules in full, Join). mini: Home's slice.
+ */
+export function DepRow({ row, mini = false, onOpen }) {
+  const l = row.lobby;
+  const s = seatsOf(l);
+  const words = STATUS_WORD();
+  const status = html`<${Flap} text=${words[row.status] || ''} tone=${row.status} label=${STATUS_HINT()[row.status]} />`;
+  const host = nameOf(l.host) || l.host_name || '';
   const fromDiscord = l.source === 'discord';
-  if (compact) {
-    return html`<button type="button" class="hb-fi compact hb-lobby-mini" onClick=${onOpen}>
-      <${HubAvatar} user=${l.host} size=${30} seed=${l.host_name} />
-      <span class="hb-fi-body"><span class="hb-fi-line"><b>${l.title}</b></span><span class="hb-fi-meta">${[gameLabel(l.game_id, l.game), (l.langs || []).map(langName)[0], whenText(l).split(' · ')[0]].filter(Boolean).join(' · ')}</span></span>
-      <${Seats} lobby=${l} /></button>`;
+  if (mini) {
+    return html`<button type="button" role="listitem" class="hb-dep mini" onClick=${onOpen}>
+      <${Flap} text=${row.time} label=${`${dayText(row.day)} ${row.time}`} />
+      <span class="hb-dep-run"><b title=${l.title}>${l.title}</b>
+        <small><span class=${`hb-st ${row.status}`}>${words[row.status]}</span><${Cover} gameId=${l.game_id} /><span class="hb-ell">${[(l.langs || []).map(langName)[0], s.free ? t('hub.lb.free', '{n} free', { n: s.free }) : t('hub.lb.full', 'full')].filter(Boolean).join(' · ')}</span></small></span>
+    </button>`;
   }
-  return html`<article class=${`hb-lobby ${l.mine ? 'mine' : ''}`}>
-    <${Cover} gameId=${l.game_id} large />
-    <div class="hb-lobby-body">
-      <div class="hb-lobby-title"><button type="button" class="hb-link-title" onClick=${onOpen}><b>${l.title}</b></button>
-        <span class=${`chip hb-style ${l.style === 'hardcore' ? 'hard' : 'chill'}`}>${l.style === 'hardcore' ? t('hub.lb.hardcore', 'Hardcore') : t('hub.lb.chill', 'Chill')}</span>
-        ${(fromDiscord || l.discord_url) && html`<${DiscordTag} text=${fromDiscord ? t('hub.lb.fromLfg', 'from #lfg') : t('hub.lb.alsoLfg', 'also in #lfg')} />`}
-        ${l.mine && html`<span class="chip ok">${t('hub.lb.yours', 'Your lobby')}</span>`}${isHeld(l) && html`<span class="chip hb-held-chip">${t('hub.lb.heldChip', 'Waiting for the mod team')}</span>`}${l.joined && !l.mine && html`<span class="chip ok">${t('hub.lb.joined', 'You’re in')}</span>`}</div>
-      <div class="hb-lobby-facts"><span><${HubIcon} name="ball" size=${12} />${factsText(l)}</span><span><${HubIcon} name="globe" size=${12} />${langsText(l)}</span><span><${HubIcon} name="clock" size=${12} />${whenText(l)}</span></div>
-      ${(summary.length > 0 || l.rules?.template) && html`<div class="hb-chips"><${TemplateTag} rules=${l.rules} />${summary.slice(0, 5).map((s) => html`<span class="chip">${s}</span>`)}${summary.length > 5 && html`<span class="chip">+${summary.length - 5}</span>`}</div>`}
+  const rel = reliabilityText(l.reliability) || t('hub.lb.newHostShort', 'new host');
+  return html`<button type="button" role="row" class=${`hb-dep ${l.mine ? 'mine' : ''} ${isHeld(l) ? 'held' : ''}`} onClick=${onOpen}>
+    <span class="hb-dep-t" role="cell"><${Flap} text=${row.time} label=${`${dayText(row.day)} ${row.time}`} /><small>${dayText(row.day)}</small></span>
+    <span class="hb-dep-run" role="cell"><b title=${l.title}>${l.title}</b>
+      <small><${HubAvatar} user=${l.host} size=${16} seed=${l.host_name} /><span class="hb-ell hb-host" title=${host}>${host}</span><span class="hb-sep">·</span><span class="hb-ell" title=${t('hub.lb.relTitle', 'Runs finished vs. not – counted by souldew from the runs themselves')}>${rel}</span>
+        ${l.mine && html`<em class="hb-tag ok">${t('hub.lb.yours', 'Your lobby')}</em>`}${l.joined && !l.mine && html`<em class="hb-tag ok">${t('hub.lb.joined', 'You’re in')}</em>`}</small></span>
+    <span class="hb-dep-g" role="cell"><${Cover} gameId=${l.game_id} /><span><span class="hb-ell" title=${gameLabel(l.game_id, l.game)}>${gameLabel(l.game_id, l.game)}</span>
+      <small><span class="hb-ell">${[modeName(l.mode), l.style === 'hardcore' ? t('hub.lb.hardcore', 'Hardcore') : t('hub.lb.chill', 'Chill')].join(' · ')}</span>${(fromDiscord || l.discord_url) && html`<${Icon} name="discord" size=${11} />`}</small></span></span>
+    <span class="hb-dep-l" role="cell"><span class="hb-ell" title=${(l.langs || []).map(langName).join(', ')}>${(l.langs || []).map(langName).join(', ')}</span><small>${tzLabel(l.tz_offset)}</small></span>
+    <span class="hb-dep-s" role="cell"><${Seats} lobby=${l} /></span>
+    <span class="hb-dep-st" role="cell">${status}</span>
+    <span class="hb-dep-go" role="cell" aria-hidden="true">›</span>
+  </button>`;
+}
+
+/** The board: a clock, the column heads, tonight's departures, then the later ones. */
+function Board({ lobbies, onOpen, matchText }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
+  const board = departures(lobbies, now);
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return html`<section class="hb-dboard screen" aria-label=${t('hub.dep.title', 'Departures')}>
+    <div class="hb-db-head"><span class="hb-db-title"><${HubIcon} name="clock" size=${14} />${t('hub.dep.title', 'Departures')}</span>
+      <span class="hb-db-note"><${Icon} name="discord" size=${12} />${t('hub.dep.mirrors', 'Mirrors #lfg on the souldew Discord')}</span>
+      <${Flap} text=${clock} tone="clock" label=${t('hub.dep.now', 'Now {time}', { time: clock })} /></div>
+    <div class="hb-db-grid" role="table" aria-label=${t('hub.dep.title', 'Departures')}>
+      <div class="hb-dep cols" role="row"><span role="columnheader">${t('hub.dep.time', 'Time')}</span><span role="columnheader">${t('hub.dep.run', 'Run · host')}</span><span role="columnheader">${t('hub.lb.game', 'Game')}</span>
+        <span role="columnheader">${t('hub.qs.language', 'Language')}</span><span role="columnheader">${t('hub.dep.seats', 'Seats')}</span><span role="columnheader">${t('hub.dep.status', 'Status')}</span><span></span></div>
+      ${board.tonight.length > 0 && html`<div class="hb-db-sec" role="row"><span role="cell">${matchText ? html`<b>${board.tonight.length}</b> ${t('hub.dep.tonightMatch', 'tonight')}` : t('hub.qs.tonight', 'Tonight')}</span></div>
+        ${board.tonight.map((r) => html`<${DepRow} key=${r.lobby.id} row=${r} onOpen=${() => onOpen(r.lobby)} />`)}`}
+      ${board.later.length > 0 && html`<div class="hb-db-sec" role="row"><span role="cell">${t('hub.dep.later', 'Later')}</span></div>
+        ${board.later.map((r) => html`<${DepRow} key=${r.lobby.id} row=${r} onOpen=${() => onOpen(r.lobby)} />`)}`}
     </div>
-    <div class="hb-lobby-side"><span class="hb-host"><${HubAvatar} user=${l.host} size=${22} seed=${l.host_name} />${nameOf(l.host) || l.host_name}</span>
-      <${Reliability} rel=${l.reliability} />
-      <div class="row tight"><${Seats} lobby=${l} /><button type="button" class=${`btn small ${seatsOf(l).free && !l.mine ? 'go' : ''}`} onClick=${onOpen}>${l.mine ? t('hub.lb.manage', 'Open') : fromDiscord ? t('hub.lb.view', 'View') : t('hub.lb.join', 'Join')}</button></div></div>
-  </article>`;
+  </section>`;
 }
 
 // ---- a lobby's page ----------------------------------------------------------------------------------------------
@@ -357,7 +404,7 @@ export function PlayersTab({ params = {}, me, prefill, go }) {
       <div class="row"><span class="small muted grow" role="status">${lobbies.data ? [t('hub.lb.matchN', '{count} lobby matches|{count} lobbies match', { count: list.length }), lobbies.data.other_langs > 0 && filters.lang ? t('hub.lb.otherLangsN', '{count} more in other languages|{count} more in other languages', { count: lobbies.data.other_langs }) : ''].filter(Boolean).join(' · ') : ''}</span>
         <button type="button" class="btn" onClick=${() => setForm({ seed: seedFrom(null, filters) })}><${HubIcon} name="plus" size=${14} />${t('hub.lb.openA', 'Open a lobby')}</button></div>
       ${lobbies.loading && !lobbies.data ? html`<${HubState} />` : lobbies.error && !lobbies.data ? html`<${HubState} kind="error" error=${lobbies.error} onRetry=${lobbies.reload} />`
-        : list.length ? html`<div class="hb-lobbies">${list.map((l) => html`<${LobbyRow} key=${l.id} lobby=${l} onOpen=${() => go('players', { lobby: l.id, q: text || undefined })} />`)}</div>`
+        : list.length ? html`<${Board} lobbies=${list} matchText=${chips.length > 0} onOpen=${(l) => go('players', { lobby: l.id, q: text || undefined })} />`
           : html`<${Empty} icon="search" title=${t('hub.lb.none', 'No lobby fits yet')} text=${t('hub.lb.noneText', 'Open your own with these settings – it shows up here and in #lfg, and you get a ping when someone joins.')}>
               <button type="button" class="btn small primary" onClick=${() => setForm({ seed: seedFrom(null, filters) })}>${t('hub.lb.openA', 'Open a lobby')}</button><//>`}
       <p class="hb-note"><${Icon} name="discord" size=${14} /><span>${t('hub.lb.footnote', 'Lobbies show up in #lfg on the souldew Discord as well, and Discord posts show up here. Joining opens the new-run wizard with the lobby’s rules filled in.')}</span></p>

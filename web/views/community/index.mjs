@@ -1,6 +1,7 @@
-// Community (sidebar entry under Friends, layout "A – one entry with tabs" as approved): the title with the Find-players
-// search, the tabs Home · Feed · Channels · Find players · Rule templates · Hall of Fame, and the screens they open
-// (a channel, a lobby, a template, a friend's live run, notices). Signed out it says what the community is and where to
+// Community (sidebar entry under Friends, hub-v2 as approved): the title with the Find-players search, the tabs
+// Home · Find players · Channels · Rule templates · Archive, and the screens they open (a channel, a lobby, a template,
+// a friend's live run, notices). The feed has no tab of its own any more – Home's ticker ("All moments") and its Live
+// tile open it, and the bar lights Home while it is open. Signed out it says what the community is and where to
 // sign in – rule templates still work, kept on this computer. Before anything else a signed-in player sets the hub up
 // once (age band, community rules). Route: #/community?tab=<tab>&… (lib/hubview.mjs TABS).
 import { html, useState, useEffect, useRef } from '/vendor/htm-preact.mjs';
@@ -10,7 +11,7 @@ import { t, ago } from '../../lib/i18n.mjs';
 import { useAccount } from '../../lib/account.mjs';
 import { settingsLink } from '../../lib/settingsindex.mjs';
 import { hub, useHub, hubTrouble, hubErrorText, refreshHubBadge } from '../../lib/hubapi.mjs';
-import { TABS, tabOf, setupStep, unreadChannels, jsonParam } from '../../lib/hubview.mjs';
+import { SHOWN_TABS, tabOf, shownTab, setupStep, unreadChannels, jsonParam } from '../../lib/hubview.mjs';
 import { HubIcon, HubAvatar, nameOf } from './parts.mjs';
 import { HubState, Empty } from './states.mjs';
 import { Onboarding } from './onboarding.mjs';
@@ -23,7 +24,7 @@ import { HofTab } from './hof.mjs';
 
 const TAB_LABEL = () => ({
   home: t('hub.tab.home', 'Home'), feed: t('hub.tab.feed', 'Feed'), channels: t('hub.tab.channels', 'Channels'),
-  players: t('hub.tab.players', 'Find players'), templates: t('hub.tab.templates', 'Rule templates'), hof: t('hub.tab.hof', 'Hall of Fame'),
+  players: t('hub.tab.players', 'Find players'), templates: t('hub.tab.templates', 'Rule templates'), hof: t('hub.arc.title', 'Archive'),
 });
 
 /** Signed out: what the community is and where to sign in. */
@@ -124,6 +125,7 @@ export function CommunityView() {
   const [notices, setNotices] = useState(false);
   const go = (next, extra = {}) => navigate('community', { tab: next, ...extra });
   const labels = TAB_LABEL();
+  const lit = shownTab(tab);
   const unread = unreadChannels(channels.data?.channels);
   const unseen = Math.max(0, Number(me.data?.notices_unseen) || 0);
 
@@ -135,7 +137,7 @@ export function CommunityView() {
     ${tab !== 'players' && (ready || !signedIn) && html`<${TitleSearch} />`}
   </div>`;
   const tabs = html`<div class="tabs hb-tabs" role="tablist" aria-label=${t('nav.community', 'Community')} data-pad-tabs>
-    ${TABS.map((id) => html`<button type="button" role="tab" key=${id} class=${id === tab ? 'on' : ''} aria-selected=${id === tab} tabindex=${id === tab ? 0 : -1}
+    ${SHOWN_TABS.map((id) => html`<button type="button" role="tab" key=${id} class=${id === lit ? 'on' : ''} aria-selected=${id === lit} tabindex=${id === lit ? 0 : -1}
       onClick=${() => go(id)}>${labels[id]}${id === 'channels' && unread > 0 && html`<span class="count">${unread}</span>`}</button>`)}
   </div>`;
 
@@ -150,7 +152,7 @@ export function CommunityView() {
     const hubMe = me.data;
     const props = { params: p, me: hubMe, signedIn, channels, go };
     if (p.watch) body = html`<${WatchView} userId=${p.watch} onBack=${() => go(tab)} />`;
-    else if (tab === 'feed') body = html`<${FeedTab} ...${props} />`;
+    else if (tab === 'feed') body = html`<nav class="pf-crumbs small hb-crumbs"><button type="button" class="hb-more" onClick=${() => go('home')}>${labels.home}</button><span aria-hidden="true">›</span><span>${t('hub.tk.allMoments', 'All moments')}</span></nav><${FeedTab} ...${props} />`;
     else if (tab === 'channels') body = html`<${ChannelsTab} ...${props} />`;
     else if (tab === 'players') body = html`<${PlayersTab} ...${props} prefill=${jsonParam(p.prefill)} />`;
     else if (tab === 'templates') body = html`<${TemplatesTab} ...${props} />`;

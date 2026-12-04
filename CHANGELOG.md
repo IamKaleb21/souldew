@@ -68,6 +68,25 @@
 - **Partner screens: video or stills per partner.** A partner without a direct link no longer turns everybody's video
   into still pictures – each watcher gets video or stills on their own, and the stills come up to twice a second as the
   upload allows (up to 320 px wide, was 192 px every 1.5 s).
+- **Black/White and Black 2/White 2 in German and the other languages: no more “not caught?” in the middle of a
+  battle (#21).** In a German Black 2 the question “Wild … not caught – mark an area as used?” could come up right
+  after a Poké Ball the Pokémon broke out of, while the battle was still going. souldew trusted the English games'
+  battle flag address in the other languages once it had seen the right values there by chance – and a word changing
+  there ended the battle. Now souldew reads where your own ROM keeps its battle code (from the game file, any language,
+  also ROM hacks like Boundless Black 2), so the battle is known from the first moment. Where that isn't possible, a
+  battle is never taken as over just because nothing happened in it for a while, and such a battle is never asked
+  about. A battle reading that drops out for a moment and comes back with the same Pokémon is one battle, not two.
+- **No “not caught?” about the wrong Pokémon right after a catch.** In the moment a battle ended, souldew could take a
+  party still lying in memory for the opponent (seen in White 2: Bianca's Lillipup from the catching demo right after
+  catching a Patrat) – and then ask whether that Pokémon got away. The battle's own Pokémon is kept until the battle is
+  really over, and the question always names the Pokémon you actually fought.
+- **Boundless Black 2: your team no longer turns into Bianca's Lillipup (#18).** After Bianca's catching demo on
+  Route 19 the live team could show only her Lillipup (Lv. 5) instead of your own Pokémon – and keep it. souldew now
+  learns your trainer ID from your save data and never takes a party without one of your Pokémon, or a catching
+  demo's, for your team; it also finds your team behind many leftover battle copies in memory. “Reset” in the play
+  view now also makes live tracking read your team anew, like the “read again” button. And when souldew starts after
+  the demo (the app restarted, “where you left off”), the demo's Purrloin left in memory no longer shows up as the
+  opponent of your next wild battle, nor turns that battle into “the demo”.
 - **Spanish: a run is a “partida” everywhere** – the app said “run” in many places. Where a text also speaks of a save
   file, it now says “archivo de guardado” or “partida guardada”, so the two don't get mixed up.
 
@@ -79,6 +98,11 @@
 
 ### Known issues
 
+- German, French, Spanish, Italian and Japanese Black/White and Black 2/White 2 find their battle flag in the game file
+  itself; this was checked on the English editions and Boundless Black 2. If an edition doesn't reveal it, souldew
+  simply never asks "not caught?" for a battle it isn't sure has ended.
+- 3DS on some NVIDIA graphics cards (#97, #98): the fix from 3.0.3 hasn't been confirmed on NVIDIA hardware yet –
+  if a 3DS game still runs slowly or closes there, please send Save diagnostics.
 - Boss sudden death was played through in Emerald (a real gym battle against Roxanne). In Red, Blue, Crystal, FireRed
   and LeafGreen the list of bosses is checked against the games' own data, but not yet in a running gym battle.
 - On a partner's screen, the host's announcements of the roulette's pick and the bomb's placement pop up under

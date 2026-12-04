@@ -47,7 +47,9 @@
   Route 19 the live team could show only her Lillipup (Lv. 5) instead of your own Pokémon – and keep it. souldew now
   learns your trainer ID from your save data and never takes a party without one of your Pokémon, or a catching
   demo's, for your team; it also finds your team behind many leftover battle copies in memory. “Reset” in the play
-  view now also makes live tracking read your team anew, like the “read again” button.
+  view now also makes live tracking read your team anew, like the “read again” button. And when souldew starts after
+  the demo (the app restarted, “where you left off”), the demo's Purrloin left in memory no longer shows up as the
+  opponent of your next wild battle, nor turns that battle into “the demo”.
 
 ## 3.0.3
 

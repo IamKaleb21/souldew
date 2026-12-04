@@ -314,6 +314,31 @@ test('White 2: a Patrat caught – the moment the flag reads odd, the panel keep
   assert.equal(poll(0xfae3, st, 3), null, 'then over');
 });
 
+test('Boundless Black 2: a session that began after Bianca\'s demo – its leftover Purrloin (no trainer) is never the opponent of the next wild battle', () => {
+  // measured in Boundless Black 2 (ROM matrix): the demo's copies stay in the heap – Purrloin Lv 2 and Lillipup Lv 5, both
+  // with trainer ID 0 / 0. A reader that never saw the demo end hadn't put them aside, and the next wild battle (a
+  // Skwovet, the player's trainer ID as wild Pokémon carry it) showed the demo's Purrloin
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IMWE' });
+  const AT = 0x021b512c;
+  const T5 = T.withRom({ battle5: { at: AT, addr: AT + 12, bytes: [0x30, 0x1c, 0xfc, 0x30, 0x03, 0x60, 0x20, 0x1f, 0x32, 0x50, 0x10, 0x1c, 0x00, 0x21, 0x03, 0x22, 0x00, 0x23, 0x00, 0x24], overlay: 167, family: 'b2w2' } });
+  const tepig = pk5({ pid: 0x48d3a385, species: 498, level: 6, hp: 25, maxHp: 25 });
+  const m = memory();
+  const SAVE = CORE + 0xd0;
+  m.write(SAVE, [6, 0, 0, 0, 1, 0, 0, 0, ...tepig]);
+  m.write(SAVE + 0x600 + 0x14, [TID & 0xff, TID >> 8, SID & 0xff, SID >> 8]);
+  m.write(0x02280000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x02194b00, species: 509, level: 2, hp: 14, maxHp: 14, tid: 0, sid: 0 })]);
+  m.write(0x02280560, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x2441243c, species: 506, level: 5, hp: 19, maxHp: 19, tid: 0, sid: 0 })]);
+  // the wild battle: the player's copy, the Skwovet's (Boundless numbers it its own way – any species does here)
+  m.write(0x02290000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x48d3a385, species: 498, level: 6, hp: 25, maxHp: 25 })]);
+  m.write(0x02290560, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x211a8634, species: 399, level: 2, hp: 12, maxHp: 12 })]);
+  m.write(AT, T5.battle5.bytes);
+  const st = {};
+  let fight = null;
+  for (let i = 0; i < 6; i++) fight = readLiveBattle(e, m.read, T5, st, readLiveParty(e, m.read, T5, st).party);
+  assert.equal(fight?.enemy?.species, 399, 'the wild Pokémon, not the demo\'s Purrloin');
+  assert.equal(fight.kind, 'wild');
+});
+
 test('Gen 5 level caps: the gym aces of Black/White and Black 2/White 2, then the Elite Four (#13)', () => {
   assert.equal(gymCapsFamily('pokemon-black'), 'bw');
   assert.equal(gymCapsFamily('pokemon-white-de'), 'bw');

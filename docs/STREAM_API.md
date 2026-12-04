@@ -128,9 +128,12 @@ Field notes:
   lives.
 - `players[].color`: the player's colour in souldew (p1 blue, p2 pink, p3 green, p4 violet). `live`: the game sent
   data in the last 10 minutes. `badges`, `playTime`, `levelCap` and `location` are `null` until the game has been
-  read. `levelCap`: HeartGold/SoulSilver's curated caps, else the vanilla gym aces of Gen 1/2; `null` when the run
-  has no caps or the game has none. With the Tight caps mode `cap` is already 5 lower; `base` then holds the game's own
-  cap and `tight` the difference (`5`).
+  read. `levelCap`: the cap souldew shows – in a randomized run the caps read from the player's game where souldew can
+  read them (Gen 3–5), else HeartGold/SoulSilver's curated caps or the gym aces of the unmodified game (Gen 1/2, 5–7)
+  changed by the randomizer's trainer (Sun/Moon, Ultra Sun/Ultra Moon: totem) level change the way the randomizer
+  changes them; such a worked-out cap has `estimated: true` and `levelChange` (the percentage, e.g. `45`). `null` when
+  the run has no caps or the game has none. With the Tight caps mode `cap` is already 5 lower; `base` then holds the
+  game's own cap and `tight` the difference (`5`).
 - `location.battle`: the battle the player is in right now (`kind`: `wild` – static encounters like a legendary in
   its cave count as wild – or `trainer`), `null` outside battles.
 - `party[]`: the live party when the game runs, else the team from the board. `level` is `null` when unknown;

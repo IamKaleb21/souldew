@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   toggleReaction, shownReactions, durationText, tzLabel, messageRows, sortChannels, unreadChannels, writeBlock, seatsOf,
   reliabilityText, whenText, isTonight, endsIn, canShare, setupStep, rulesUrl, tabOf, jsonParam, byNewest,
+  TABS, SHOWN_TABS, shownTab,
 } from '../web/lib/hubview.mjs';
 
 test('a reaction toggles on and off, never below zero, unknown ones are ignored', () => {
@@ -104,6 +105,13 @@ test('setup, sharing and the rules page', () => {
 test('route parameters: tabs and the JSON prefill FindPartner hands over', () => {
   assert.equal(tabOf('players'), 'players');
   assert.equal(tabOf('nope'), 'home');
+  // the bar (hub-v2): five tabs, the feed folded into Home – still routable, and it lights Home
+  assert.deepEqual(SHOWN_TABS, ['home', 'players', 'channels', 'templates', 'hof']);
+  assert.ok(SHOWN_TABS.every((x) => TABS.includes(x)));
+  assert.equal(tabOf('feed'), 'feed');
+  assert.equal(shownTab('feed'), 'home');
+  assert.equal(shownTab('hof'), 'hof');
+  assert.equal(shownTab(tabOf('nope')), 'home');
   assert.deepEqual(jsonParam('{"game_id":"pokemon-emerald","mode":"soullink"}'), { game_id: 'pokemon-emerald', mode: 'soullink' });
   assert.deepEqual(jsonParam({ a: 1 }), { a: 1 });
   assert.equal(jsonParam('[1,2]'), null);

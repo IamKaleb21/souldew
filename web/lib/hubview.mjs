@@ -185,6 +185,9 @@ export const rulesUrl = (lang = currentLang()) => (lang === 'de' ? 'https://soul
 
 /** The tabs of the Community section, in order. */
 export const TABS = ['home', 'feed', 'channels', 'players', 'templates', 'hof'];
+/** The tabs the bar shows (hub-v2): the feed folded into Home – its tab stays reachable ("All moments") and lights Home. */
+export const SHOWN_TABS = ['home', 'players', 'channels', 'templates', 'hof'];
+export const shownTab = (tab) => (SHOWN_TABS.includes(tab) ? tab : 'home');
 /** A route's tab (unknown → home). */
 export const tabOf = (p) => (TABS.includes(p) ? p : 'home');
 

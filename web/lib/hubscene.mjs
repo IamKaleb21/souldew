@@ -734,13 +734,15 @@ function toPaths(buf) {
     prev = cur;
   }
   rects.forEach((o) => by.set(o.c, (by.get(o.c) || '') + `M${o.x} ${o.y}h${o.w}v${o.h}h-${o.w}z`));
-  return [...by].map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join('');
+  return [...by];
 }
+const pathsSvg = (list) => list.map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join('');
 
 const cache = new Map();
 /**
- * A week's scene as an SVG string – { biome, weather?, seed, accent?, look: 'night' | 'day' } →
- * { svg, sky (the top sky colour: what a taller box shows above the painting), calm (painter x, see CALM), x0 (= X0),
+ * A week’s scene – { biome, weather?, seed, accent?, look: "night" | "day" } → { svg (a string, for stills),
+ * parts ({ base: [[colour, path]], layers: [{ cls, style, paths }]} – what the page renders as elements),
+ * sky (the top sky colour: what a taller box shows above the painting), calm (painter x, see CALM), x0 (= X0),
  * width (BW), height (H) }. The SVG has no size: the page sets it to BW·k × H·k CSS px (k a whole number).
  */
 export function sceneFor(p) {
@@ -748,8 +750,9 @@ export function sceneFor(p) {
   const key = JSON.stringify(q);
   if (cache.has(key)) return cache.get(key);
   const { base, layers, sky } = paint(q);
-  const svg = `<svg class="hb-scene-svg" viewBox="0 0 ${BW} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${toPaths(base)}${layers.map((l) => `<g class="${l.cls}"${l.style ? ` style="${l.style}"` : ''}>${toPaths(l.buf)}</g>`).join('')}</svg>`;
-  const out = { svg, sky, calm: CALM[q.biome], x0: X0, width: BW, height: H, biome: q.biome };
+  const parts = { base: toPaths(base), layers: layers.map((l) => ({ cls: l.cls, style: l.style || '', paths: toPaths(l.buf) })) };
+  const svg = `<svg class="hb-scene-svg" viewBox="0 0 ${BW} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${pathsSvg(parts.base)}${parts.layers.map((l) => `<g class="${l.cls}"${l.style ? ` style="${l.style}"` : ''}>${pathsSvg(l.paths)}</g>`).join('')}</svg>`;
+  const out = { svg, parts, sky, calm: CALM[q.biome], x0: X0, width: BW, height: H, biome: q.biome };
   if (cache.size > 12) cache.delete(cache.keys().next().value);
   cache.set(key, out);
   return out;

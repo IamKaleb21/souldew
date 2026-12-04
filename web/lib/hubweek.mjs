@@ -166,3 +166,48 @@ export function tickerItems({ feed = null, hof = null, graves = null, live = nul
   const rest = out.filter((x) => x.kind !== 'live').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   return [...live1.slice(0, 3), ...rest].slice(0, max);
 }
+
+// ---- departures (Find players) -------------------------------------------------------------------------------------
+
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * A lobby as a row of the departures board: { time: '20:30' | '--:--', day: { key: 'tonight' | 'today' | 'tomorrow' |
+ * 'weekday' | 'any', weekday? }, status: 'held' | 'closed' | 'full' | 'boarding' (starts within 30 minutes) | 'open',
+ * group: 'tonight' (from now until 4 am) | 'later', at: ms | Infinity }. The board's flaps are 24-hour, like a station's.
+ */
+export function departureOf(l, now = new Date()) {
+  const start = l?.start_at ? new Date(l.start_at) : null;
+  const ok = !!start && !Number.isNaN(+start);
+  const at = ok ? +start : Infinity;
+  let day = { key: 'any' };
+  if (ok) {
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    if (sameDay(start, now)) day = { key: start.getHours() >= 17 ? 'tonight' : 'today' };
+    else if (sameDay(start, tomorrow)) day = { key: 'tomorrow' };
+    else day = { key: 'weekday', weekday: start.getDay() };
+  } else {
+    const days = (l?.repeat_days || []).filter((d) => d >= 0 && d <= 6);
+    if (days.length) day = { key: 'weekday', weekday: days.includes(now.getDay()) ? now.getDay() : days[0] };
+  }
+  const taken = Math.max(1, Number(l?.taken) || 1);
+  const seats = Math.max(2, Math.min(4, Number(l?.seats) || 2));
+  let status = 'open';
+  if (l?.held || l?.state === 'held') status = 'held';
+  else if (l?.state === 'closed' || l?.state === 'expired') status = 'closed';
+  else if (l?.state === 'full' || taken >= seats) status = 'full';
+  else if (ok && at - +now <= 30 * 60000 && at - +now > -3 * 3600000) status = 'boarding';
+  const end = new Date(now);
+  end.setHours(28, 0, 0, 0);
+  const group = ok && at >= +now - 3 * 3600000 && at <= +end ? 'tonight' : 'later';
+  return { time: ok ? `${pad2(start.getHours())}:${pad2(start.getMinutes())}` : '--:--', day, status, group, at };
+}
+
+/** The board's rows: tonight first, then later; each by start time (no start time last), held ones of mine first. */
+export function departures(lobbies = [], now = new Date()) {
+  const rows = lobbies.map((lobby) => ({ lobby, ...departureOf(lobby, now) }));
+  const by = (a, b) => a.at - b.at || String(a.lobby.title || '').localeCompare(String(b.lobby.title || ''));
+  return { tonight: rows.filter((r) => r.group === 'tonight').sort(by), later: rows.filter((r) => r.group === 'later').sort(by) };
+}

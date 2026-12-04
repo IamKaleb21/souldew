@@ -2,7 +2,7 @@
 // colour, seed), the field by deaths, the week's run, wipe and records, and the "Right now" ticker.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { challengeType, challengeLook, parseWeek, isoWeekOf, fieldOf, barHeight, weekSpan, weekDigest, tickerItems, TYPE_COLOR } from '../web/lib/hubweek.mjs';
+import { challengeType, challengeLook, parseWeek, isoWeekOf, fieldOf, barHeight, weekSpan, weekDigest, tickerItems, departureOf, departures, TYPE_COLOR } from '../web/lib/hubweek.mjs';
 
 const tw = (id, name, text = '') => ({ id, name, text });
 
@@ -100,4 +100,30 @@ test('the ticker: live first (≤3), then newest moments, each run once', () => 
   assert.deepEqual(items.map((i) => i.kind), ['live', 'live', 'live', 'grave', 'hof', 'badge']);
   assert.equal(tickerItems({}).length, 0);
   assert.equal(tickerItems({ graves: { runs: Array.from({ length: 30 }, (_, i) => ({ id: `g${i}`, ended_at: `2026-12-0${i % 9 + 1}` })) } }, 5).length, 5);
+});
+
+test('departures: 24-hour flaps, the day, boarding within 30 minutes, tonight until 4 am', () => {
+  const now = new Date(2026, 11, 4, 19, 42);
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).toISOString();
+  const a = departureOf({ start_at: at(4, 20, 5), seats: 2, taken: 1 }, now);
+  assert.equal(a.time, '20:05');
+  assert.deepEqual(a.day, { key: 'tonight' });
+  assert.equal(a.status, 'boarding');
+  assert.equal(a.group, 'tonight');
+  const b = departureOf({ start_at: at(5, 2, 0), seats: 3, taken: 3 }, now);
+  assert.equal(b.status, 'full');
+  assert.equal(b.group, 'tonight', '2 am still counts as tonight');
+  assert.deepEqual(b.day, { key: 'tomorrow' });
+  const c = departureOf({ start_at: at(8, 18, 30), seats: 4, taken: 1 }, now);
+  assert.deepEqual(c.day, { key: 'weekday', weekday: 2 });
+  assert.equal(c.group, 'later');
+  assert.equal(c.status, 'open');
+  const d = departureOf({ repeat_days: [1, 3], held: true }, now);
+  assert.equal(d.time, '--:--');
+  assert.equal(d.status, 'held');
+  assert.equal(d.group, 'later');
+  assert.equal(departureOf({ state: 'expired' }, now).status, 'closed');
+  const board = departures([{ id: 'x', title: 'B' }, { id: 'c', start_at: at(8, 18, 30) }, { id: 'a', start_at: at(4, 20, 5) }, { id: 'b', start_at: at(4, 19, 50) }], now);
+  assert.deepEqual(board.tonight.map((r) => r.lobby.id), ['b', 'a']);
+  assert.deepEqual(board.later.map((r) => r.lobby.id), ['c', 'x']);
 });

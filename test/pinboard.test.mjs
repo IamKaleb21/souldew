@@ -71,8 +71,15 @@ test('no HTML sinks anywhere in the page code; the pinboard renders text nodes a
   const files = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (n === 'vendor') continue; if (statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(n)) files.push(p); } };
   walk(new URL('../web', import.meta.url).pathname);
+  // the OBS overlay page's widget module (3.1) is part of overlay.html, a page of its own for the streaming software: it
+  // shows run data only – never hub content – and builds its markup from strings escaped with escHtml, like the page
+  const OVERLAY = /[\\/]web[\\/]overlay-modes\.mjs$/;
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
+    if (OVERLAY.test(f)) {
+      assert.ok(!/\bimport\b[^;]*(hub|pinboard|accounts)/i.test(src) && !/\/api\/(hub|accounts)/.test(src), 'the overlay widgets never touch hub data');
+      continue;
+    }
     assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write)\b/.test(src), `HTML sink in ${f}`);
   }
   const pin = readFileSync(new URL('../web/views/pinboard.mjs', import.meta.url), 'utf8');

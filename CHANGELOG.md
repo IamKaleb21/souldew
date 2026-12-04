@@ -31,6 +31,13 @@
   by a mode. Like every widget they follow the run, your theme, streamer mode and reduced motion. The stream API has a
   new `modes` object and events for them.
 - **Three new trophies:** House Rules (win a run with a challenge mode on), Rien ne va plus and Hot Potato.
+- **Fast-forward music as loud as the game.** With Turbo audio on “Music continues” souldew plays the song itself while
+  you fast-forward – the DS song from the game's sound archive (HeartGold/SoulSilver, the English Black/White and Black
+  2/White 2), the 3DS track from the game's own files. It used one fixed volume for that, and some songs came out much
+  louder than the game's own mix (HeartGold's title +3.5 LU, the 3DS title tracks +5 to +12.5 LU) and others quieter.
+  Now souldew listens to how loud the game plays each song at normal speed and plays it just as loud in fast-forward
+  (measured: within ±1 LU on HeartGold, Pokémon Y, Sun and Ultra Moon). Recorded loops (Game Boy, GBA, Diamond/Pearl/
+  Platinum) were the game's own sound already and stay as they are.
 
 ## 3.0.3
 

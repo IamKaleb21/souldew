@@ -11,6 +11,8 @@ export function attachFakeHub(fake) {
     settings: new Map(), // user id → settings
     runs: [], events: [], live: new Map(), trophies: new Map(), templates: new Map(), lobbies: new Map(), log: [],
     challenge: null,
+    /** 1b: what GET /moments, /pulse and /templates/week answer (raw, as the service would), and challenge progress sent */
+    moments: [], pulse: { online: 0, live: 0 }, templateOfWeek: null, progress: [],
     /** the next answer of a path ({ status, code, extra? }) – once */
     fail: new Map(),
   };
@@ -63,12 +65,13 @@ export function attachFakeHub(fake) {
       return json(200, { runs: runs.map((r) => ({ ...r, owner: card(fake.users.get(r.owner)) })), next_cursor: null, records: { runs: runs.length, wins: runs.filter((r) => r.result === 'won').length, longest_min: null, fewest_deaths_win: null, most_badges: null } }) || true;
     }
     if (path === '/v1/hub/events' && req.method === 'POST') {
-      if (!s.feed) return err(409, 'feed_off') || true;
+      if ((body.kind === 'death' || body.kind === 'mode') && (s.chronicle !== 'public' || s.age_band !== '16_plus')) return err(409, 'moments_off') || true;
+      if (body.kind === 'badge' && !s.feed && s.chronicle !== 'public') return err(409, 'feed_off') || true;
       hub.events.push({ by: u.id, ...body });
       return json(201, { ok: true }) || true;
     }
     if (path === '/v1/hub/live' && req.method === 'PUT') {
-      if (s.live_watch !== 'friends') return err(409, 'live_off') || true;
+      if (s.live_watch === 'off') return err(409, 'live_off') || true;
       hub.live.set(u.id, { ...body, at: Date.now() });
       return json(200, { ok: true, every: hub.liveEvery ?? 20 }) || true;
     }
@@ -77,6 +80,35 @@ export function attachFakeHub(fake) {
       return json(200, { ok: true }) || true;
     }
     if (path === '/v1/hub/challenge' && req.method === 'GET') return json(200, { challenge: hub.challenge }) || true;
+    if (path === '/v1/hub/challenge/progress' && req.method === 'PUT') {
+      if (unknown(body, ['week', 'badges', 'deaths'])) return err(400, 'unknown_field') || true;
+      if (s.chronicle === 'off') return err(409, 'chronicle_off') || true;
+      hub.progress.push({ by: u.id, ...body });
+      return json(200, { submitted: true }) || true;
+    }
+    // §2 Hall of Fame / Graveyard (1b: pages of 2 here, counts over all)
+    if ((path === '/v1/hub/hof' || path === '/v1/hub/graveyard') && req.method === 'GET') {
+      const won = path.endsWith('/hof');
+      const all = hub.runs.filter((r) => (won ? r.result === 'won' : r.result === 'failed')).sort((a, b) => String(b.ended_at).localeCompare(String(a.ended_at)));
+      const from = q.cursor ? Number(q.cursor.slice(1)) : 0;
+      const page = all.slice(from, from + 2).map((r) => ({ ...r, owner: card(fake.users.get(r.owner)) }));
+      const out = { runs: page, next_cursor: from + 2 < all.length ? `c${from + 2}` : null, counts: { week: all.length, all: all.length + 5 } };
+      if (won) out.newest = q.cursor ? null : page[0] || null;
+      return json(200, out) || true;
+    }
+    // §9 live (GET: friends, or 1b scope=community)
+    if (path === '/v1/hub/live' && req.method === 'GET') {
+      const list = [...hub.live.entries()].filter(([id]) => id !== u.id && (q.scope !== 'community' || settingsOf(id).live_watch === 'public'))
+        .map(([id, l]) => ({ ...l, user: card(fake.users.get(id)), minutes: l.minutes, updated: new Date(l.at).toISOString(), viewers: 2, friend: q.scope !== 'community' }));
+      return json(200, q.scope === 'community' ? { live: list, total: list.length + 10 } : { live: list }) || true;
+    }
+    // §13 the community at large (1b)
+    if (path === '/v1/hub/moments' && req.method === 'GET') return json(200, { moments: hub.moments.map((x) => ({ ...x, user: x.userId ? card(fake.users.get(x.userId)) : null })), next_cursor: null }) || true;
+    if (path === '/v1/hub/pulse' && req.method === 'GET') return json(200, { ...hub.pulse, at: new Date().toISOString() }) || true;
+    if (path === '/v1/hub/templates/week' && req.method === 'GET') {
+      const t = hub.templateOfWeek && hub.templates.get(hub.templateOfWeek);
+      return json(200, { template: t ? tplView(t, u, card) : null, week: '2026-W49', used_by_week: t ? 3 : 0 }) || true;
+    }
     // §7 templates
     if (path === '/v1/hub/templates' && req.method === 'GET') {
       const scope = q.scope || 'mine';

@@ -197,8 +197,21 @@ export function createTemplates({ file, call, signedIn, accountId, service = nul
     return { template: cleanTemplate(r.template, service) };
   }
 
+  /** The template of the week (§7, 1b) – null signed out, offline or before anyone used one this week (the page shows the most popular then). */
+  async function ofWeek() {
+    const none = { template: null, week: null, used_by_week: 0 };
+    if (!signedIn()) return none;
+    try {
+      const r = await call(hubPath('/templates/week'));
+      return { template: cleanTemplate(r?.template, service), week: typeof r?.week === 'string' && /^\d{4}-W\d{2}$/.test(r.week) ? r.week : null, used_by_week: Number.isInteger(r?.used_by_week) && r.used_by_week >= 0 ? r.used_by_week : 0 };
+    } catch (e) {
+      if (offline(e) || e?.status === 404) return { ...none, offline: offline(e) };
+      throw e;
+    }
+  }
+
   return {
-    syncUp, list, get, create, patch, remove, action,
+    syncUp, list, get, create, patch, remove, action, ofWeek,
     /** index.mjs: the routes (signed in or not). */
     routes(route, readJson) {
       const withVersion = (p) => p.then((r) => ({ ...r, app_version: appVersion }));
@@ -211,6 +224,7 @@ export function createTemplates({ file, call, signedIn, accountId, service = nul
         };
         return withVersion(list(oneOf(p?.get('scope'), SCOPES, 'mine'), f));
       });
+      route('GET', '/hub/templates/week', () => withVersion(ofWeek())); // before /:id ("week" looks like an id)
       route('GET', `/hub/templates/(${ID})`, (req, m) => withVersion(get(m[1])));
       route('POST', '/hub/templates', async (req) => create(await readJson(req)));
       route('PATCH', `/hub/templates/(${ID})`, async (req, m) => patch(m[1], await readJson(req)));

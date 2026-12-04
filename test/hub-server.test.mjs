@@ -288,3 +288,112 @@ test('the public profile link: souldew.app, the accounts Worker, or the service 
   assert.equal(url('https://souldew.app/u/robin?x=1'), null);
   assert.equal(url('javascript:alert(1)'), null);
 });
+
+test('1b: Hall of Fame pages with counts, community live with viewers, moments, pulse, template of the week', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin, { chronicle: 'public' });
+  hub.setup(kim, { chronicle: 'public', live_watch: 'public' });
+  for (let i = 0; i < 3; i++) {
+    hub.runs.push({ id: `r_won${i}`, owner: kim.id, name: `Win ${i}`, game: 'Emerald', game_id: 'pokemon-emerald', mode: 'soullink', result: 'won', ended_at: `2026-12-0${i + 1}T20:00:00Z`, team: [], graveyard: [], reactions: {}, my_reactions: [] });
+  }
+  const first = (await a.get('/api/account/hub/hof?scope=week')).body;
+  const wonAll = hub.runs.filter((r) => r.result === 'won').length;
+  assert.deepEqual(first.counts, { week: wonAll, all: wonAll + 5 });
+  assert.equal(first.runs.length, 2);
+  assert.equal(first.newest.id, 'r_won2');
+  assert.equal(first.next_cursor, 'c2');
+  const second = (await a.get(`/api/account/hub/hof?scope=week&cursor=${first.next_cursor}`)).body;
+  assert.ok(second.runs.length >= 1 && !second.runs.some((r) => first.runs.some((x) => x.id === r.id)), 'the next page, not the first again');
+  assert.equal(second.newest, null);
+  assert.equal(hub.log.filter((l) => l.path === '/v1/hub/hof').at(-1).query.cursor, 'c2', 'the cursor goes out');
+  const evilCursor = await a.get('/api/account/hub/graveyard?cursor=<script>');
+  assert.equal(evilCursor.status, 200);
+  assert.equal(hub.log.filter((l) => l.path === '/v1/hub/graveyard').at(-1).query.cursor, undefined, 'a bad cursor is dropped');
+
+  hub.live.set(kim.id, { run_name: 'Emerald duo', game: 'Emerald', game_id: 'pokemon-emerald', mode: 'soullink', badges: 3, deaths: 1, minutes: 90, team: [], partner_count: 1, at: Date.now() });
+  const community = (await a.get('/api/account/hub/live?scope=community')).body;
+  assert.equal(community.live.length, 1);
+  assert.equal(community.live[0].viewers, 2);
+  assert.equal(community.live[0].friend, false);
+  assert.equal(community.total, 11);
+  assert.equal(hub.log.filter((l) => l.path === '/v1/hub/live').at(-1).query.scope, 'community');
+  const friends = (await a.get('/api/account/hub/live?scope=nonsense')).body;
+  assert.equal(friends.total, undefined, 'an unknown scope is friends');
+  assert.equal(hub.log.filter((l) => l.path === '/v1/hub/live').at(-1).query.scope, undefined);
+
+  hub.moments = [
+    { id: 'hm_1', kind: 'death', at: '2026-12-04T10:00:00Z', userId: kim.id, name: 'Kim', death: { game: 'Emerald', game_id: 'pokemon-emerald', run_name: 'Duo', dex: 25, nick: 'Sparky', level: 31, where: 'Route 119', cause: 'Lv. 33 Tropius', count: 2, secret: 'x' } },
+    { id: 'hm_2', kind: 'mode', at: '2026-12-04T09:00:00Z', userId: kim.id, name: 'Kim', mode: { game: 'Emerald', mode: 'roulette', event: 'pick_died', count: 1 } },
+    { id: 'ch_2026-W49_12345678', kind: 'challenge', at: '2026-12-04T08:00:00Z', userId: null, name: 'Ash on Discord', challenge: { week: '2026-W49', number: 49, result: 'won', deaths: 2, badges: null } },
+    { id: 'hm_bad', kind: 'death', at: '2026-12-04T07:00:00Z', userId: kim.id, death: { dex: 99999 } },
+    { id: 'hm_odd', kind: 'gossip', at: '2026-12-04T07:00:00Z', userId: kim.id },
+    { id: 'hm_badmode', kind: 'mode', at: '2026-12-04T07:00:00Z', userId: kim.id, mode: { mode: 'BAD MODE', event: 'x' } },
+  ];
+  const mom = (await a.get('/api/account/hub/moments')).body;
+  assert.deepEqual(mom.moments.map((m) => m.kind), ['death', 'mode', 'challenge'], 'unknown kinds and broken moments are dropped');
+  assert.equal(mom.moments[0].death.secret, undefined);
+  assert.equal(mom.moments[0].death.count, 2);
+  assert.equal(mom.moments[0].user.name, 'Kim');
+  assert.equal(mom.moments[2].user, null);
+  assert.equal(mom.moments[2].name, 'Ash on Discord');
+  assert.equal(mom.moments[2].challenge.badges, null, 'unknown badges stay unknown');
+
+  hub.pulse = { online: 42, live: 3, secret: 1 };
+  assert.deepEqual(Object.keys((await a.get('/api/account/hub/pulse')).body).sort(), ['at', 'live', 'online']);
+  assert.equal((await a.get('/api/account/hub/pulse')).body.online, 42);
+
+  const none = (await a.get('/api/account/hub/templates/week')).body;
+  assert.equal(none.template, null);
+  const made = (await a.post('/api/account/hub/templates', { ...tpl('Hardcore week'), visibility: 'public' })).body.template;
+  hub.templateOfWeek = made.id;
+  const tow = (await a.get('/api/account/hub/templates/week')).body;
+  assert.equal(tow.template.id, made.id);
+  assert.equal(tow.week, '2026-W49');
+  assert.equal(tow.used_by_week, 3);
+  assert.equal(tow.template.stats.used_by, 0);
+  await a.post('/api/account/logout');
+  assert.equal((await quiet(() => a.get('/api/account/hub/templates/week'))).body.template, null, 'signed out: no template of the week');
+});
+
+test('1b: challenge progress, badges and the field; death moments; live watching for everyone', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin, { chronicle: 'friends' });
+  hub.challenge = {
+    week: '2026-W49', number: 49, year: 2026, game: 'Emerald', game_id: 'pokemon-emerald', difficulty: 6, twists: [], ends_at: '2026-12-07T16:00:00Z', joined: 40, results: 9,
+    leaderboard: [{ rank: 1, name: 'Ash', result: 'won', deaths: 1, badges: 8, source: 'discord', user: null }, { rank: 2, name: 'Misty', result: 'going', deaths: 0, badges: null, source: 'discord', user: null }],
+    field: { won: 4, wiped: 5, going: 31, going_unknown: 6, wiped_unknown: 1, going_by_badges: [3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], wiped_by_badges: Array(17).fill(0), extra: 1 },
+    mine: { result: 'going', deaths: 2, badges: 3 },
+  };
+  const c = (await a.get('/api/account/hub/challenge')).body.challenge;
+  assert.deepEqual(c.leaderboard.map((r) => r.badges), [8, null]);
+  assert.equal(c.field.going, 31);
+  assert.equal(c.field.going_by_badges.length, 17);
+  assert.equal(c.field.extra, undefined);
+  assert.equal(c.mine.badges, 3);
+  hub.challenge.field = null;
+  assert.equal((await a.get('/api/account/hub/challenge')).body.challenge.field, null, 'an older service: no field');
+
+  for (const bad of [{ week: 'soon', badges: 1, deaths: 0 }, { week: '2026-W49', badges: 17, deaths: 0 }, { week: '2026-W49', badges: 1, deaths: -1 }]) {
+    assert.equal((await quiet(() => a.put('/api/account/hub/challenge/progress', bad))).status, 400);
+  }
+  const ok = await a.put('/api/account/hub/challenge/progress', { week: '2026-W49', badges: 4, deaths: 1, extra: 'x' });
+  assert.deepEqual(ok.body, { submitted: true, final: false, reason: null });
+  assert.deepEqual(hub.progress.at(-1), { by: robin.id, week: '2026-W49', badges: 4, deaths: 1 });
+
+  const death = { kind: 'death', game: 'Emerald', game_id: 'pokemon-emerald', run_name: 'Duo', dex: 25, nick: 'Sparky', level: 31, where: 'Route 119', cause: 'C:\\roms\\x.gba' };
+  assert.equal((await quiet(() => a.post('/api/account/hub/events', death))).body.vars?.code, 'moments_off', 'friends-only chronicle: no moments');
+  hub.setup(robin, { chronicle: 'public' });
+  assert.equal((await a.post('/api/account/hub/events', death)).status, 200);
+  const sent = hub.events.at(-1);
+  assert.equal(sent.kind, 'death');
+  assert.equal(sent.cause, undefined, 'a file path never leaves');
+  assert.equal((await quiet(() => a.post('/api/account/hub/events', { kind: 'death', game: 'E' }))).status, 400, 'a death needs the species');
+  assert.equal((await quiet(() => a.post('/api/account/hub/events', { kind: 'mode', game: 'E', mode: 'roulette', event: 'Pick Died' }))).status, 400);
+  assert.equal((await a.post('/api/account/hub/events', { kind: 'mode', game: 'E', mode: 'roulette', event: 'pick_died', dex: 4 })).status, 200);
+
+  const me = (await a.put('/api/account/hub/me', { live_watch: 'public' })).body;
+  assert.equal(me.settings.live_watch, 'public');
+  await a.post('/api/account/logout');
+});

@@ -23,6 +23,8 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 const bool = (v) => v === true;
 const n0 = (v, max = 1e9) => int(v, 0, max) ?? 0;
+/** Badges 0–16, or null when not known (int(null) would be 0). */
+const badgesOrNull = (v) => (v === null || v === undefined ? null : int(v, 0, 16));
 /** A time of the service → the same instant as an ISO string, or null. */
 export const iso = (v) => {
   const ms = time(v);
@@ -122,6 +124,15 @@ const cursor = (v) => (typeof v === 'string' && v.length <= 200 && /^[A-Za-z0-9_
 
 export const cleanRunList = (v, service) => ({ runs: arr(obj(v).runs, 100).map((r) => cleanRun(r, service)).filter(Boolean), next_cursor: cursor(obj(v).next_cursor), records: cleanRecords(obj(v).records) });
 
+/** Hall of Fame / Graveyard (§2): a page of 30, the cursor of the next one and the counts over all of them (1b; null from an older service). */
+export function cleanBoard(v, service, withNewest = false) {
+  const o = obj(v);
+  const c = o.counts && typeof o.counts === 'object' ? { week: n0(o.counts.week), all: n0(o.counts.all) } : null;
+  const out = { runs: arr(o.runs, 30).map((r) => cleanRun(r, service)).filter(Boolean), next_cursor: cursor(o.next_cursor), counts: c && c.all >= c.week ? c : null };
+  if (withNewest) out.newest = cleanRun(o.newest, service);
+  return out;
+}
+
 /** Comment (§3); a removed or hidden one is a tombstone (no body). */
 export function cleanComment(v, service) {
   const o = obj(v);
@@ -189,7 +200,9 @@ export function cleanChannels(v) {
     channels: arr(o.channels, 30).map((c) => {
       const x = obj(c);
       const key = channelKey(x.key);
-      return key ? { key, name: cleanText(x.name, 40) || key, kind: oneOf(x.kind, ['text', 'forum', 'lfg'], 'text'), topic: cleanText(x.topic, 200), unread: n0(x.unread, 9999), last_at: iso(x.last_at) } : null;
+      const l = x.last && typeof x.last === 'object' ? x.last : null;
+      const last = l && iso(l.at) ? { author_name: cleanText(l.author_name, 80) || 'Discord', excerpt: cleanText(l.excerpt, 90), at: iso(l.at), thread_title: cleanText(l.thread_title, 80) || null } : null;
+      return key ? { key, name: cleanText(x.name, 40) || key, kind: oneOf(x.kind, ['text', 'forum', 'lfg'], 'text'), topic: cleanText(x.topic, 200), unread: n0(x.unread, 9999), last_at: iso(x.last_at), last } : null;
     }).filter(Boolean),
     bridge: oneOf(o.bridge, ['up', 'down'], 'up'), posting: posting(o.posting),
   };
@@ -241,7 +254,7 @@ export function cleanTemplate(v, service) {
     version: int(o.version, 1, 1e6) ?? 1, app_version: typeof o.app_version === 'string' && /^\d+\.\d+\.\d+$/.test(o.app_version) ? o.app_version : '0.0.0',
     visibility: oneOf(o.visibility, ['private', 'friends', 'public'], 'private'), state: oneOf(o.state, ['visible', 'held', 'removed'], 'visible'),
     saved_from: sf && cleanId(sf.id) ? { id: cleanId(sf.id), author: card(sf.author, service), version: int(sf.version, 1, 1e6) ?? 1, current_version: int(sf.current_version, 1, 1e6) ?? 1, updated: bool(sf.updated) } : null,
-    stats: { started: n0(st.started), finished: n0(st.finished), won: n0(st.won), saves: n0(st.saves) },
+    stats: { started: n0(st.started), finished: n0(st.finished), won: n0(st.won), saves: n0(st.saves), used_by: n0(st.used_by), used_by_week: n0(st.used_by_week) },
     mine: bool(o.mine), saved_by_me: bool(o.saved_by_me), at: iso(o.at), updated_at: iso(o.updated_at),
   };
 }
@@ -251,16 +264,27 @@ export function cleanChallenge(v, service) {
   const o = obj(v);
   const w = week(o.week);
   if (!w) return null;
-  const mine = o.mine && typeof o.mine === 'object' ? { result: oneOf(o.mine.result, ['won', 'wiped', 'going'], 'going'), deaths: n0(o.mine.deaths, 1e5) } : null;
+  const mine = o.mine && typeof o.mine === 'object' ? { result: oneOf(o.mine.result, ['won', 'wiped', 'going'], 'going'), deaths: n0(o.mine.deaths, 1e5), badges: badgesOrNull(o.mine.badges) } : null;
   return {
     week: w, number: n0(o.number, 1e5), year: int(o.year, 2020, 2100), game: cleanText(o.game, 60), game_id: gameId(o.game_id), difficulty: n0(o.difficulty, 10),
     twists: arr(o.twists, 12).map((x) => ({ id: cleanText(obj(x).id, 32), name: cleanText(obj(x).name, 60), text: lines(String(obj(x).text || '').replace(/\*\*/g, ''), 300, 4) })).filter((x) => x.id),
     ends_at: iso(o.ends_at), joined: n0(o.joined), results: n0(o.results),
     leaderboard: arr(o.leaderboard, 50).map((x) => {
       const e = obj(x);
-      return { rank: n0(e.rank, 1e5), name: cleanText(e.name, 80), result: oneOf(e.result, ['won', 'wiped', 'going'], 'going'), deaths: n0(e.deaths, 1e5), source: oneOf(e.source, ['app', 'discord'], 'discord'), user: card(e.user, service) };
+      return { rank: n0(e.rank, 1e5), name: cleanText(e.name, 80), result: oneOf(e.result, ['won', 'wiped', 'going'], 'going'), deaths: n0(e.deaths, 1e5), badges: badgesOrNull(e.badges), source: oneOf(e.source, ['app', 'discord'], 'discord'), user: card(e.user, service) };
     }),
+    field: cleanField(o.field),
     mine,
+  };
+}
+
+/** The challenge's field (§8, 1b): counted over all entries, going / wiped split by badges 0–16. Null when missing. */
+function cleanField(v) {
+  if (!v || typeof v !== 'object') return null;
+  const by = (a) => Array.from({ length: 17 }, (_, i) => n0(Array.isArray(a) ? a[i] : 0, 1e6));
+  return {
+    won: n0(v.won, 1e6), wiped: n0(v.wiped, 1e6), going: n0(v.going, 1e6), going_unknown: n0(v.going_unknown, 1e6), wiped_unknown: n0(v.wiped_unknown, 1e6),
+    going_by_badges: by(v.going_by_badges), wiped_by_badges: by(v.wiped_by_badges),
   };
 }
 
@@ -273,6 +297,7 @@ export function cleanLive(v, service, detail = false) {
     user, run_name: cleanText(o.run_name, 60), game: cleanText(o.game, 60), game_id: gameId(o.game_id), mode: oneOf(o.mode, RUN_MODES, 'soullink'),
     location: cleanText(o.location, 40) || null, badges: n0(o.badges, 16), deaths: n0(o.deaths, 1e5), minutes: n0(o.minutes, 1e7),
     team: arr(o.team, 6).map(mon).filter(Boolean), partner_count: n0(o.partner_count, 3), updated: iso(o.updated),
+    viewers: n0(o.viewers, 1e6), friend: bool(o.friend),
   };
   if (detail) {
     out.partners = arr(o.partners, 3).map((p) => ({ user: card(obj(p).user, service), team: arr(obj(p).team, 6).map(mon).filter(Boolean) }));
@@ -291,7 +316,7 @@ export function cleanHubMe(v, service = null) {
   return {
     settings: {
       age_band: oneOf(s.age_band, ['13_15', '16_plus']), rules_accepted: bool(s.rules_accepted), chronicle: oneOf(s.chronicle, ['off', 'friends', 'public'], 'off'),
-      feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
+      feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends', 'public'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
     },
     discord_linked: bool(o.discord_linked), posting: posting(o.posting), new_account_until: iso(o.new_account_until), notices_unseen: n0(o.notices_unseen, 9999),
     profile_url: profileUrl(o.profile_url, service),
@@ -348,7 +373,7 @@ export function hubMeBody(b) {
     out[k] = b[k];
   };
   pick('chronicle', ['off', 'friends', 'public']);
-  pick('live_watch', ['off', 'friends']);
+  pick('live_watch', ['off', 'friends', 'public']);
   pick('wall', ['off', 'friends', 'public']);
   pick('feed', [true, false]);
   pick('public_profile', [true, false]);
@@ -421,6 +446,34 @@ export function runBody(b) {
   if (rules) out.rules = rules;
   if (week(b.challenge_week)) out.challenge_week = b.challenge_week;
   return out;
+}
+
+/** POST /v1/hub/events (§4): a badge, or (1b) a death of note / a challenge-mode event of an open run. */
+export function eventBody(b) {
+  if (b.kind === 'death' || b.kind === 'mode') {
+    const out = { kind: b.kind, game: withoutFileNames(b.game, 60) || 'Pokémon', run_name: withoutFileNames(b.run_name, 60) || 'Run' };
+    if (gameId(b.game_id)) out.game_id = b.game_id;
+    const dex = int(b.dex, 1, SPECIES_MAX);
+    if (b.kind === 'death') {
+      if (!dex) throw bad('dex');
+      out.dex = dex;
+      const nick = withoutFileNames(b.nick, 12);
+      if (nick) out.nick = nick;
+      if (int(b.level, 1, 100)) out.level = int(b.level, 1, 100);
+      for (const k of ['where', 'cause']) {
+        const t = withoutFileNames(b[k], 40);
+        if (t) out[k] = t;
+      }
+    } else {
+      if (typeof b.mode !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(b.mode)) throw bad('mode');
+      if (typeof b.event !== 'string' || !/^[a-z0-9_]{1,32}$/.test(b.event)) throw bad('event');
+      out.mode = b.mode;
+      out.event = b.event;
+      if (dex) out.dex = dex;
+    }
+    return out;
+  }
+  return badgeBody(b);
 }
 
 export function badgeBody(b) {
@@ -599,4 +652,63 @@ export function reportBody(b) {
   const note = lines(b.note, 300, 6);
   if (note) out.note = note;
   return out;
+}
+
+const MOMENT_ID = /^[A-Za-z0-9_.:-]{3,80}$/;
+/** Moment (§13, 1b): the community's Right now. Only the fields of its kind; null when unusable. */
+export function cleanMoment(v, service) {
+  const o = obj(v);
+  const kind = oneOf(o.kind, ['hof', 'wipe', 'badge', 'death', 'mode', 'challenge']);
+  const at = iso(o.at);
+  if (!kind || !at || typeof o.id !== 'string' || !MOMENT_ID.test(o.id)) return null;
+  const user = card(o.user, service);
+  const out = { id: o.id, kind, at, user, name: user?.display_name || cleanText(o.name, 40) || 'Trainer' };
+  if (kind === 'hof' || kind === 'wipe') {
+    const r = obj(o.run);
+    const rid = cleanId(r.id);
+    if (!rid) return null;
+    out.run = {
+      id: rid, name: cleanText(r.name, 60) || 'Run', game: cleanText(r.game, 60), game_id: gameId(r.game_id), mode: oneOf(r.mode, RUN_MODES, 'soullink'),
+      badges: n0(r.badges, 16), deaths: n0(r.deaths, 1e5), duration_min: n0(r.duration_min, 1e5), where: cleanText(r.where, 40) || null,
+      team: arr(r.team, 6).map(mon).filter(Boolean), challenge_week: week(r.challenge_week),
+    };
+  } else if (kind === 'badge') {
+    const b = obj(o.badge);
+    out.badge = { game: cleanText(b.game, 60), game_id: gameId(b.game_id), number: int(b.number, 1, 16) ?? 1, leader: cleanText(b.leader, 24) || null, run_name: cleanText(b.run_name, 60) };
+  } else if (kind === 'death') {
+    const d = obj(o.death);
+    const dex = int(d.dex, 1, SPECIES_MAX);
+    if (!dex) return null;
+    out.death = {
+      game: cleanText(d.game, 60), game_id: gameId(d.game_id), run_name: cleanText(d.run_name, 60), dex, nick: cleanText(d.nick, 12) || null, level: int(d.level, 1, 100),
+      where: cleanText(d.where, 40) || null, cause: cleanText(d.cause, 40) || null, count: int(d.count, 1, 999) ?? 1,
+    };
+  } else if (kind === 'mode') {
+    const d = obj(o.mode);
+    const m = typeof d.mode === 'string' && /^[a-z0-9_-]{1,32}$/.test(d.mode) ? d.mode : null;
+    const e = typeof d.event === 'string' && /^[a-z0-9_]{1,32}$/.test(d.event) ? d.event : null;
+    if (!m || !e) return null;
+    out.mode = { game: cleanText(d.game, 60), game_id: gameId(d.game_id), run_name: cleanText(d.run_name, 60), mode: m, event: e, dex: int(d.dex, 1, SPECIES_MAX), count: int(d.count, 1, 999) ?? 1 };
+  } else {
+    const c = obj(o.challenge);
+    const w = week(c.week);
+    const result = oneOf(c.result, ['won', 'wiped']);
+    if (!w || !result) return null;
+    out.challenge = { week: w, number: n0(c.number, 1e5), result, deaths: n0(c.deaths, 1e5), badges: badgesOrNull(c.badges) };
+  }
+  return out;
+}
+export const cleanMoments = (v, service) => ({ moments: arr(obj(v).moments, 60).map((m) => cleanMoment(m, service)).filter(Boolean), next_cursor: cursor(obj(v).next_cursor) });
+
+/** GET /v1/hub/pulse (§13, 1b): counts only. */
+export const cleanPulse = (v) => ({ online: n0(obj(v).online, 1e7), live: n0(obj(v).live, 1e7), at: iso(obj(v).at) });
+
+/** PUT /v1/hub/challenge/progress (§8, 1b). */
+export function progressBody(b) {
+  if (!week(b.week)) throw bad('week');
+  const badges = int(b.badges, 0, 16);
+  const deaths = int(b.deaths, 0, 999);
+  if (badges === null || badges === undefined) throw bad('badges');
+  if (deaths === null || deaths === undefined) throw bad('deaths');
+  return { week: b.week, badges, deaths };
 }

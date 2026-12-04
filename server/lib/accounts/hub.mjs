@@ -5,8 +5,8 @@
 // badges, the live run, trophies – each only when the player switched it on) is ./hub-auto.mjs.
 import {
   cleanHubMe, cleanRun, cleanRunList, cleanComments, cleanComment, cleanFeedItem, cleanChannels, cleanMessages, cleanThreads, cleanMessage,
-  cleanLobby, cleanPrefill, cleanChallenge, cleanLive, cleanNotices, cleanReactions, REACTIONS, REACTION_KINDS, RUN_MODES,
-  hubMeBody, trophiesBody, runBody, badgeBody, liveBody, commentBody, messageBody, lobbyBody,
+  cleanLobby, cleanPrefill, cleanChallenge, cleanLive, cleanNotices, cleanReactions, cleanBoard, cleanMoments, cleanPulse, REACTIONS, REACTION_KINDS, RUN_MODES,
+  hubMeBody, trophiesBody, runBody, eventBody, liveBody, commentBody, messageBody, lobbyBody, progressBody,
 } from './hub-clean.mjs';
 import { cleanCard } from './clean.mjs';
 import { httpError } from '../fsutil.mjs';
@@ -100,14 +100,10 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
     return { ok: true };
   });
   H('GET', `/users/(${ID})/runs`, async (req, m, url) => cleanRunList(await call(hubPath(`/users/${seg(m[1])}/runs`, { mode: oneOf(q(url, 'mode'), ['all', 'soullink', 'nuzlocke'], 'all'), cursor: cur(q(url, 'cursor')) })), service));
-  H('GET', '/hof', async (req, m, url) => {
-    const r = await call(hubPath('/hof', { scope: scope(q(url, 'scope')), game_id: gid(q(url, 'game_id')), mode: mode(q(url, 'mode')) }));
-    return { newest: cleanRun(r.newest, service), runs: (Array.isArray(r.runs) ? r.runs.slice(0, 30) : []).map((x) => cleanRun(x, service)).filter(Boolean) };
-  });
-  H('GET', '/graveyard', async (req, m, url) => {
-    const r = await call(hubPath('/graveyard', { scope: scope(q(url, 'scope')), game_id: gid(q(url, 'game_id')), mode: mode(q(url, 'mode')) }));
-    return { runs: (Array.isArray(r.runs) ? r.runs.slice(0, 30) : []).map((x) => cleanRun(x, service)).filter(Boolean) };
-  });
+  // 30 a page (cursor), with the counts over all of them (week / all time) – an older service sends neither (counts null)
+  const board = (url) => ({ scope: scope(q(url, 'scope')), game_id: gid(q(url, 'game_id')), mode: mode(q(url, 'mode')), cursor: cur(q(url, 'cursor')) });
+  H('GET', '/hof', async (req, m, url) => cleanBoard(await call(hubPath('/hof', board(url))), service, true));
+  H('GET', '/graveyard', async (req, m, url) => cleanBoard(await call(hubPath('/graveyard', board(url))), service));
 
   // §3 reactions and comments
   const reaction = (method) => async (req, m) => {
@@ -132,7 +128,7 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
     return { items: (Array.isArray(r.items) ? r.items.slice(0, 100) : []).map((x) => cleanFeedItem(x, service)).filter(Boolean), next_cursor: cur(r.next_cursor) };
   });
   H('POST', '/events', async (req) => {
-    await call(hubPath('/events'), { method: 'POST', json: badgeBody(await readJson(req)) });
+    await call(hubPath('/events'), { method: 'POST', json: eventBody(await readJson(req)) });
     return { ok: true };
   });
 
@@ -178,11 +174,18 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
 
   // §8 weekly challenge
   H('GET', '/challenge', async () => ({ challenge: cleanChallenge((await call(hubPath('/challenge'))).challenge, service) }));
+  H('PUT', '/challenge/progress', async (req) => {
+    const r = await call(hubPath('/challenge/progress'), { method: 'PUT', json: progressBody(await readJson(req)) });
+    return { submitted: r?.submitted === true, final: r?.final === true, reason: cleanText(r?.reason, 40) || null };
+  });
 
   // §9 live watching (the own upload is the automatic posting's – PUT/DELETE here only for completeness)
-  H('GET', '/live', async () => {
-    const r = await call(hubPath('/live'));
-    return { live: (Array.isArray(r.live) ? r.live.slice(0, 100) : []).map((x) => cleanLive(x, service)).filter(Boolean) };
+  // scope=friends (default) or community (1b: everyone with live watching public; total = how many in all)
+  H('GET', '/live', async (req, m, url) => {
+    const sc = oneOf(q(url, 'scope'), ['friends', 'community'], 'friends');
+    const r = await call(hubPath('/live', { scope: sc === 'community' ? sc : null }));
+    const live = (Array.isArray(r.live) ? r.live.slice(0, 100) : []).map((x) => cleanLive(x, service)).filter(Boolean);
+    return sc === 'community' ? { live, total: Math.max(int(r.total, 0, 1e6) ?? live.length, live.length) } : { live };
   });
   H('GET', `/live/(${ID})`, async (req, m) => ({ live: cleanLive((await call(hubPath(`/live/${seg(m[1])}`))).live, service, true) }));
   H('PUT', '/live', async (req) => {
@@ -193,6 +196,10 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
     await call(hubPath('/live'), { method: 'DELETE' });
     return { ok: true };
   });
+
+  // §13 the community at large (1b): Right now, the pulse
+  H('GET', '/moments', async (req, m, url) => cleanMoments(await call(hubPath('/moments', { cursor: cur(q(url, 'cursor')) })), service));
+  H('GET', '/pulse', async () => cleanPulse(await call(hubPath('/pulse'))));
 
   // §10 mutes and notices
   H('GET', '/mutes', async () => {

@@ -9,7 +9,7 @@ import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
   stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates, moveEncounter,
-  liveFresh,
+  liveFresh, modeStateOf,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
@@ -21,13 +21,16 @@ import { RestartModal } from './restart.mjs';
 import { KeepIntroItem } from './introsave.mjs';
 import { SaveImportDialog } from './saveimport.mjs';
 import { useStreamer } from '../lib/streamer.mjs';
-import { NuzlockeRules, Choice, TypeHelpRule, LivesRule, SoulLinkRules, SoulLinkAuto, HostRulesNote, BallsRule, LinkRules, GiftRule, RaidRules } from './nuzrules.mjs';
+import { NuzlockeRules, Choice, TypeHelpRule, LivesLeft, SoulLinkRules, SoulLinkAuto, HostRulesNote, BallsRule, LinkRules, GiftRule, RaidRules } from './nuzrules.mjs';
 import { ShareButton, HallOfFame } from './liveshare.mjs';
 import { deathEvent } from '../lib/liveshare.mjs';
 import { LinkButtons, LinkGroupButton, HeadToHead, linkUnavailable } from './linkplay.mjs';
 import { RpsStart } from './rps.mjs';
 import { RaidStart } from './raid.mjs';
 import { RAID_SYSTEMS } from '/shared/live/raidhp.mjs';
+import { ChallengeModes, ModeStatus, RunModes, marksOfState } from './modes.mjs';
+import { modesUnknownTo } from '../lib/modes.mjs';
+import { TIGHT_CAPS } from '/shared/modes.mjs';
 import { PartnerTogether } from './together.mjs';
 
 
@@ -65,6 +68,7 @@ export function Board() {
   ];
   return html`<div data-v=${docVersion}>
     <${BoardHead} counts=${c} />
+    <${RunModes} onOpen=${() => setTab('rules')} />
     <div class="tabbar"><div class="tabs" role="tablist" data-pad-tabs>
       ${TABS.map(([k, l]) => html`<button role="tab" aria-selected=${tab === k} class=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${l}
         ${k === 'live' && warn.length > 0 ? html`<span class="count">${warn.length}</span>` : ''}${k === 'graves' && c.dead > 0 ? html`<span class="count">${c.dead}</span>` : ''}</button>`)}
@@ -242,7 +246,8 @@ function BoardHead({ counts: c }) {
 /** Why the run ended, when the app ended it (blackout / deathless rule). */
 function endReason(st) {
   if (!st?.auto) return '';
-  return { blackout: t('end.reasonBlackout', 'blackout'), deathless: t('end.reasonDeathless', 'deathless rule'), wipe: t('end.reasonWipe', 'team wiped'), lives: t('end.reasonLives', 'out of lives') }[st.reason] || '';
+  return { blackout: t('end.reasonBlackout', 'blackout'), deathless: t('end.reasonDeathless', 'deathless rule'), wipe: t('end.reasonWipe', 'team wiped'), lives: t('end.reasonLives', 'out of lives'),
+    roulette: t('end.reasonRoulette', 'the roulette’s pick fell'), boss: t('end.reasonBoss', 'boss sudden death'), bomb: t('end.reasonBomb', 'the bomb went off') }[st.reason] || '';
 }
 
 /**
@@ -357,24 +362,26 @@ export function InviteBody({ manifest, heading = true, autoFriends = [] }) {
 
 // One SoulLink pair as two party-menu panels (your mon | partner's mon) joined by a strand. Three or four players:
 // the area with its strand on top, everybody's panel below it in the same columns as the head.
-function GroupRow({ area, mons, leads, onPick }) {
+function GroupRow({ area, mons, leads, onPick, marksOf }) {
   const { doc, manifest, runData } = useApp();
   const slots = slotsOf(manifest);
   const st = area ? pairState(doc, area, slots).state : 'empty';
   const dead = st === 'dead';
+  // (the challenge modes' markers: the roulette's pick, the bomb – on every Pokémon of the group)
+  const marks = marksOf && area && !dead ? marksOf(area) : [];
   const side = (slot) => {
     const mon = mons[slot];
     return html`<${PartyPanel} mon=${mon} gen=${runData.gen} accent=${`var(--${slot})`} lead=${!!mon && leads[slot] === mon} dead=${dead}
-      types=${mon && !mon.maxHp ? runData.types(mon.species, slot) : null} placeholder=${t('board.noMon', 'not in the team')} onPick=${onPick ? (m) => onPick(m, slot) : null} />`;
+      types=${mon && !mon.maxHp ? runData.types(mon.species, slot) : null} placeholder=${t('board.noMon', 'not in the team')} onPick=${onPick ? (m) => onPick(m, slot) : null} marks=${marks} />`;
   };
   const label = area ? areaName(doc, manifest, area) : t('board.unlinked', 'unassigned');
   const strand = html`<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="strand" vector-effect="non-scaling-stroke" d="M1 13 C 30 2, 50 24, 60 13 S 92 2, 119 13" /></svg>`;
   if (slots.length === 2) {
-    return html`<div class=${`pair-row ${dead ? 'dead' : st === 'linked' ? 'alive' : ''}`}>
+    return html`<div class=${`pair-row ${dead ? 'dead' : st === 'linked' ? 'alive' : ''} ${marks.includes('roulette') ? 'mm-pick' : ''}`}>
       ${side(slots[0])}<div class="pair-knot">${strand}<span class="area" title=${label}>${label}</span></div>${side(slots[1])}
     </div>`;
   }
-  return html`<div class=${`group-row ${dead ? 'dead' : st === 'linked' ? 'alive' : st}`}>
+  return html`<div class=${`group-row ${dead ? 'dead' : st === 'linked' ? 'alive' : st} ${marks.includes('roulette') ? 'mm-pick' : ''}`}>
     <div class="group-knot">${strand}<span class="area" title=${label}>${label}</span>${area && html`<span class="group-st">${stateLabel(st, slots.length)}</span>`}</div>
     <div class=${`group-mons n${slots.length}`}>${slots.map((s) => html`<div class="group-cell" key=${s}>${side(s)}</div>`)}</div>
   </div>`;
@@ -431,6 +438,8 @@ function LiveTab({ warnings }) {
   const rows = areas.map((area) => ({ area, mons: Object.fromEntries(slots.map((s) => [s, teams[s].find((m) => m.area === area)])) }));
   const unassigned = slots.flatMap((s) => teams[s].filter((m) => !m.area).map((m) => ({ mons: { [s]: m } })));
   const deadPair = (m) => !!m.area && pairState(doc, m.area, slots).state === 'dead';
+  const marksAt = marksOfState(modeStateOf(doc, manifest));
+  const marksOf = (m) => (m?.area && !deadPair(m) ? marksAt(m.area) : []);
   const areaOf = (m) => (m.area ? areaName(doc, manifest, m.area) : t('board.unlinked', 'unassigned'));
   // a team not read for a while (the player stopped, their tracking doesn't arrive – #58): the team as last seen, said so
   const staleNote = (s) => {
@@ -445,11 +454,11 @@ function LiveTab({ warnings }) {
     ${slots.length === 2
       ? html`<div class="pair-row pair-head">${who(slots[0])}<span class="pair-gap"></span>${who(slots[1])}</div>`
       : html`<div class=${`group-mons group-head n${slots.length}`}>${slots.map((s) => who(s))}</div>`}
-    ${rows.map((r) => html`<${GroupRow} key=${r.area} ...${r} leads=${leads} onPick=${pick} />`)}
+    ${rows.map((r) => html`<${GroupRow} key=${r.area} ...${r} leads=${leads} onPick=${pick} marksOf=${marksAt} />`)}
     ${unassigned.map((r, i) => html`<${GroupRow} key=${`u${i}`} ...${r} leads=${leads} onPick=${pick} />`)}
   </div>`;
   const teamsView = html`<${TeamColumns} slots=${slots} teams=${teams} names=${Object.fromEntries(slots.map((s) => [s, names[s].name]))} gen=${runData.gen} me=${me} notes=${notes}
-    typesOf=${(id, s) => runData.types(id, s)} caption=${areaOf} isDead=${deadPair} onPick=${pick} />`;
+    typesOf=${(id, s) => runData.types(id, s)} caption=${areaOf} isDead=${deadPair} onPick=${pick} marksOf=${marksOf} />`;
   const empty = rows.length + unassigned.length === 0;
   const shown = detail && ((detail.key && teams[detail.slot]?.find((m) => m.key === detail.key)) || (!detail.key && detail.mon));
   return html`<div class="stack-l">
@@ -460,7 +469,7 @@ function LiveTab({ warnings }) {
           <p class="muted prose">${solo ? t('board.emptyTextSolo', 'Start the game – as soon as you have Pokémon, your team appears here live.')
             : slots.length > 2 ? t('board.emptyTextGroup', 'Start the game – as soon as you have Pokémon, every team appears here live, group by group.')
               : t('board.emptyText', 'Start the game – as soon as you have Pokémon, both teams appear here live, pair by pair.')}</p></div>`
-      : solo ? html`<${SoloTeam} team=${teams.p1} areaOf=${areaOf} isDead=${deadPair} onPick=${(m) => pick(m, 'p1')} />`
+      : solo ? html`<${SoloTeam} team=${teams.p1} areaOf=${areaOf} isDead=${deadPair} onPick=${(m) => pick(m, 'p1')} marksOf=${marksOf} />`
         : html`<section class="stack">
           <div class="row live-view-bar"><span class="small faint">${view === 'teams'
             ? slots.length > 2 ? t('board.viewTeamsHintGroup', 'Every team as in the game menu') : t('board.viewTeamsHint', 'Both teams as in the game menu')
@@ -477,19 +486,19 @@ function LiveTab({ warnings }) {
 }
 
 /** Solo live view: the team as in the game menu, with the level cap, the next boss and the box next to it. */
-function SoloTeam({ team, areaOf, isDead, onPick }) {
+function SoloTeam({ team, areaOf, isDead, onPick, marksOf }) {
   const { doc, manifest, runData } = useApp();
   const r = getRules(doc, manifest);
-  const { cap, boss } = levelCap(doc, manifest, 'p1');
+  const { cap, boss, tight, base: tightBase } = levelCap(doc, manifest, 'p1');
   const l = live(doc, 'p1');
   const over = cap && r.levelCaps ? team.filter((m) => m.level > cap).length : 0;
   return html`<section class="solo-team">
     <${PartyGrid} party=${team} gen=${runData.gen} accent="var(--p1)" label=${t('play.yourTeam', 'Your team')}
-      typesOf=${(id) => runData.types(id, 'p1')} isDead=${isDead} onPick=${onPick}
+      typesOf=${(id) => runData.types(id, 'p1')} isDead=${isDead} onPick=${onPick} marksOf=${marksOf}
       caption=${(m) => `${areaOf(m)}${cap && r.levelCaps && m.level > cap ? ` · ${t('solo.overCap', 'over the cap')}` : ''}`} />
     <aside class="solo-side panel">
       ${cap && r.levelCaps ? html`<div class=${`solo-cap ${over ? 'over' : ''}`}><span class="small muted">${t('cap.title', 'Level cap')}</span>
-        <b class="num">${cap}</b><span class="small">${boss?.name || ''}</span></div>` : null}
+        <b class="num">${cap}</b><span class="small">${boss?.name || ''}</span>${tight && html`<span class="tiny faint">${t('modes.capTight', 'Tight caps: {base} − {n}', { base: tightBase, n: TIGHT_CAPS })}</span>`}</div>` : null}
       ${over > 0 && html`<p class="warning error">${t('solo.overCapN', '{n} Pokémon over the cap – box them before the boss.|{n} Pokémon over the cap – box them before the boss.', { n: over, count: over })}</p>`}
       <dl class="solo-facts">
         <dt>${t('solo.box', 'In the box')}</dt><dd class="num">${l?.boxCount ?? '–'}</dd>
@@ -575,7 +584,11 @@ function StatusChip({ status }) {
 }
 
 function RoutesTab() {
-  const { doc, manifest, me } = useApp();
+  const { doc, manifest, me, toast } = useApp();
+  // (Random link moved Pokémon for this death: a later death that involves them goes first – lib/run.mjs revive)
+  const undoDeath = (area) => {
+    if (revive(doc, area, manifest)?.refused) toast({ kind: 'warn', title: t('routes.undoLater', 'Undo the later death first'), text: t('routes.undoLaterText', 'A Pokémon Random link moved for this death has died since or was moved again – undo that death first.') });
+  };
   const [editing, setEditing] = useState(null);
   const [dying, setDying] = useState(null);
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -631,7 +644,7 @@ function RoutesTab() {
         }[st.state];
         const actions = html`<div class="row route-act" style="justify-content:flex-end">
           ${st.state === 'dead'
-            ? html`<button class="btn small ghost" onClick=${() => revive(doc, item.key, manifest)}>${t('routes.undo', 'undo')}</button>`
+            ? html`<button class="btn small ghost" onClick=${() => undoDeath(item.key)}>${t('routes.undo', 'undo')}</button>`
             : encs.some((e) => e?.outcome === 'caught') && html`<button class="btn small ghost" onClick=${() => setDying(item.key)}>${t('routes.died', 'died')}</button>`}
         </div>`;
         const edit = (s) => () => setEditing({ area: item.key, slot: s });
@@ -1019,9 +1032,15 @@ export function RulesTab() {
       ${r.startAtBalls && html`<${BallsStatus} />`}
     </section>
     <section class="panel stack">
-      <h2>${t('lives.title', 'Lives')}</h2>
-      <${LivesRule} value=${r.lives} pool=${r.livesPool} players=${n} onChange=${set} left=${getLives(doc, manifest)} ended=${!!doc.get('run:status')} disabled=${locked}
-        names=${Object.fromEntries(Object.entries(getPlayers(doc, manifest)).map(([s, p]) => [s, p.name]))} />
+      <${ChallengeModes} title=${html`<h2>${t('modes.title', 'Challenge modes')}</h2>`}
+        intro=${solo ? t('modes.boardHintSolo', 'Optional twists on top of the rules – every change shows up in the log.') : t('modes.boardHint', 'Optional twists on top of the rules, the same for everyone – every change shows up in the log.')}
+        mode=${solo ? 'nuzlocke' : 'soullink'} players=${n} partner=${n === 2 ? getPlayers(doc, manifest)[slotsOf(manifest).find((s) => s !== me) || 'p2']?.name || '' : ''}
+        gameId=${manifest.game?.id || null} hack=${!!(manifest.game?.hackId || manifest.game?.hackName || manifest.patch)}
+        value=${r} onChange=${set} disabled=${locked} unknown=${solo ? [] : modesUnknownTo(doc, manifest).map((s) => getPlayers(doc, manifest)[s]?.name || s.toUpperCase())}
+        extras=${{
+          lives: html`<${LivesLeft} left=${getLives(doc, manifest)} ended=${!!doc.get('run:status')} names=${Object.fromEntries(Object.entries(getPlayers(doc, manifest)).map(([s, p]) => [s, p.name]))} />`,
+          roulette: html`<${ModeStatus} id="roulette" />`, typeLottery: html`<${ModeStatus} id="typeLottery" />`, bomb: html`<${ModeStatus} id="bomb" />`, randomLink: html`<${ModeStatus} id="randomLink" />`,
+        }} />
     </section>
     <section class="panel stack">
       <h2>${t('rules.battleHelp', 'Battle help')}</h2>

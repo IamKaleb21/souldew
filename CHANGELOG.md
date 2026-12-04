@@ -2,6 +2,36 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## Unreleased
+
+- **Challenge modes.** A new step in the run assistant, right after the rules, collects optional twists for a run –
+  and Lives moved there too. The host sets them for everyone; the board's Rules tab shows the same list (only the host
+  can change it), and a "N on" chip under the board's head says what's on. Each mode has a short "How it works":
+  - **Hardcore Roulette:** once every team is full, a wheel picks one linked pair (a group with 3–4 players). If it
+    dies, the run is over – lives don't help. Optionally it spins again after every badge. Everyone sees the same spin
+    at the same moment, and the pick is marked on the board and in the play view.
+  - **Type lottery:** a wheel draws a type from the ones you can catch early in your game (every type of its wild
+    Pokémon when that isn't known). Only Pokémon of that type may join the team – one type for everyone or each their
+    own. A catch of another type still uses up its area; souldew warns and notes it in the log.
+  - **Boss sudden death:** a single faint against a gym leader, the Elite Four or the champion ends the run. For Red,
+    Blue, Crystal, FireRed, LeafGreen and Emerald (English), where souldew knows every boss for sure.
+  - **Tight caps:** every level cap is 5 levels lower.
+  - **Bomb:** a bomb sits on one linked pair and jumps after every battle. If its carrier dies, it goes off – the run
+    is over, or, with Lives on, it costs the lives you set.
+  - **Random link (SoulLink):** when a Pokémon dies, a random one of the partner's dies instead of its own partner, and
+    the survivors are linked anew.
+  - **Blame account:** always there in a SoulLink – at the end of a run souldew shows who caused how many deaths and
+    whose Pokémon took the run down.
+  Draws are made by the host's app, so everyone sees the same result; whoever was away sees it when they come back.
+  Nothing changes for runs without the modes. Partners need souldew 3.1 to join a run that uses them.
+- **Challenge modes on stream.** Six new OBS widgets on the Stream page, listed while the open run uses the modes: a
+  strip of the active modes, the roulette wheel spinning live with the host's draw, the bomb (carrier, jump and
+  explosion), the type lottery wheel, a "boss on the line" plate during boss battles and the blame board with its
+  verdict. The alerts widget announces the roulette's pick, the bomb going off, a random link's victim and a run ended
+  by a mode. Like every widget they follow the run, your theme, streamer mode and reduced motion. The stream API has a
+  new `modes` object and events for them.
+- **Three new trophies:** House Rules (win a run with a challenge mode on), Rien ne va plus and Hot Potato.
+
 ## 3.0.3
 
 - **New host rule: a hard level cap that really holds.** With the level caps on, the host can now also switch on

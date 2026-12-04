@@ -584,9 +584,10 @@ function SpinModal({ shown, me, onClose }) {
 
 /**
  * "Who messed up" (SoulLink): whose Pokémon caused how many deaths, the most, and whose death ended the run – in the
- * run-over notice (shared/modes.mjs blameOf; the bonus Pokémon count too).
+ * run-over notice and, while the run stays ended, in the board's banner (`compact`) – for whoever opens the run again
+ * later (shared/modes.mjs blameOf; the bonus Pokémon count too).
  */
-export function BlameCard() {
+export function BlameCard({ compact = false } = {}) {
   const { doc, manifest } = useApp();
   if (!doc || !manifest || runMode(manifest) !== 'soullink') return null;
   const slots = slotsOf(manifest);
@@ -601,7 +602,7 @@ export function BlameCard() {
       : b.top.length === 1 ? t('modes.blameTop', '{name} caused the most deaths.', { name: nameOf(b.top[0]) })
         : t('modes.blameTie', 'All square – everyone lost the same number.');
   const tally = (n) => html`<span class="mm-tally" aria-hidden="true">${Array.from({ length: Math.min(n, 20) }, (_, i) => html`<i class=${(i + 1) % 5 === 0 ? 'x' : ''}></i>`)}</span>`;
-  return html`<section class="mm-blame-card" aria-label=${t('modes.blameTitle', 'Who messed up')}>
+  return html`<section class=${`mm-blame-card${compact ? ' compact' : ''}`} aria-label=${t('modes.blameTitle', 'Who messed up')}>
     <div class="row mm-head"><span class="mm-ico is-on" style=${`--mi-on:${MODE_COLOR.blame}`}><${ModeIcon} id="blame" size=${20} /></span><h3>${t('modes.blameTitle', 'Who messed up')}</h3></div>
     <div class="mm-verdict">${slots.map((s) => html`<div class=${`mm-who ${b.top.includes(s) || b.ender === s ? 'most' : ''}`} key=${s} style=${`--acc:var(--${s})`}>
       <b class=${`px who-${s}`}>${nameOf(s)}</b><span class="mm-big num px">${b.players[s].deaths}</span>

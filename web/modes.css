@@ -116,6 +116,16 @@ button.mm-run-chip:hover { border-color: var(--edge-hi); }
 /* in the run-over notice (a centred column): the full width, so the players sit side by side */
 .run-over .mm-blame-card { justify-self: stretch; text-align: start; }
 .run-over .mm-blame-card .mm-line { text-align: center; }
+/* in the board's banner of an ended run: under its line and buttons, the full width, a bit smaller */
+.run-banner .mm-blame-card { flex-basis: 100%; margin-top: 2px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.mm-blame-card.compact { gap: 10px; }
+.mm-blame-card.compact .mm-head h3 { font-size: 15px; margin: 0; }
+.mm-blame-card.compact .mm-who { padding: 10px 14px; }
+.mm-blame-card.compact .mm-big { font-size: 28px; }
+.mm-blame-card.compact .mm-tally { height: 14px; margin-top: 4px; }
+.mm-blame-card.compact .mm-tally i { height: 14px; }
+.mm-blame-card.compact .mm-tally i.x { height: 9px; }
+.mm-blame-card.compact .mm-most { margin-top: 6px; }
 .mm-blame-card .mm-head svg { color: var(--ink-2); --mi-accent: var(--warn); }
 
 @media (prefers-reduced-motion: reduce) { .mm-chev, .mm-result, .mm-ico, .wheel .wseg.win { transition: none; } }

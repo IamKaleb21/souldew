@@ -28,7 +28,7 @@ import { LinkButtons, LinkGroupButton, HeadToHead, linkUnavailable } from './lin
 import { RpsStart } from './rps.mjs';
 import { RaidStart } from './raid.mjs';
 import { RAID_SYSTEMS } from '/shared/live/raidhp.mjs';
-import { ChallengeModes, ModeStatus, RunModes, marksOfState } from './modes.mjs';
+import { ChallengeModes, ModeStatus, RunModes, marksOfState, BlameCard } from './modes.mjs';
 import { modesUnknownTo } from '../lib/modes.mjs';
 import { TIGHT_CAPS } from '/shared/modes.mjs';
 import { PartnerTogether } from './together.mjs';
@@ -227,6 +227,7 @@ function BoardHead({ counts: c }) {
       ${st.state !== 'won' && html`<button class="btn primary small" onClick=${() => setModal('restart')}
         title=${solo ? t('end.restartHintSolo', 'A new attempt with the same settings and rules – with a new randomizer seed.') : t('end.restartHint', 'A new run with the same settings and a new randomizer seed – the others are invited.')}><${Icon} name="reset" size=${14} />${t('end.restart', 'New attempt …')}</button>`}
       <button class="btn small ghost" onClick=${() => resumeRun(doc, me)} title=${t('over.resumeHint', 'Undo: the run goes on as before, tracking resumes.')}>${t('end.resume', 'Play on after all')}</button>
+      ${!solo && slots.length > 1 && html`<${BlameCard} compact />`}
     </div>`}
     <${RunSteps} onInvite=${() => setModal('invite')} />
     ${modal === 'end' && html`<${EndRunModal} onClose=${() => setModal(null)} />`}

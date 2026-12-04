@@ -238,7 +238,7 @@ test('Gen 5 level caps: the gym aces of Black/White and Black 2/White 2, then th
   const d = new RunDoc('t');
   d._persistSoon = () => {};
   d.set('live:p1', { badges: 3, at: Date.now() });
-  assert.deepEqual(R.levelCap(d, B2, 'p1'), { cap: 30, boss: { key: 'gym4', badge: 3, name: 'Gym 4' }, vanilla: true });
+  assert.deepEqual(R.levelCap(d, B2, 'p1'), { cap: 30, boss: { key: 'gym4', badge: 3, name: 'Gym 4' }, source: 'table', vanilla: true });
   d.set('live:p1', { badges: 8, at: Date.now() });
   assert.equal(R.levelCap(d, B2, 'p1').boss.name, 'Elite Four');
   assert.deepEqual(R.levelCap(d, { ...B2, game: { ...B2.game, hackId: 'blaze-black-2-redux' } }, 'p1'), { cap: null, boss: null }, 'a ROM hack: no retail cap');

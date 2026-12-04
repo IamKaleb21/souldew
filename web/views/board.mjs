@@ -9,7 +9,7 @@ import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
   stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates, moveEncounter,
-  liveFresh, modeStateOf,
+  liveFresh, modeStateOf, capEstimateText,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
@@ -106,7 +106,7 @@ function PlayerTag({ slot, right }) {
         // each fact stays in one piece when the line wraps in a narrow head card ("cap 17", not "cap ⏎ 17")
         ? [l.source === 'live' ? t('board.liveNow', 'live') : t('board.fromSave', 'from save'), ago(l.at),
           l.badges !== undefined ? t('board.badges', '{n} badge|{n} badges', { n: l.badges, count: l.badges }) : null,
-          cap.cap && getRules(doc, manifest).levelCaps ? t('board.cap', 'cap {n}', { n: cap.cap }) : null,
+          cap.cap && getRules(doc, manifest).levelCaps ? (cap.source === 'scaled' ? html`<span title=${capEstimateText(cap.pct)}>${t('board.capEstimated', 'cap ≈{n}', { n: cap.cap })}</span>` : t('board.cap', 'cap {n}', { n: cap.cap })) : null,
           lv ? html`<span class=${lv.low || lv.out ? 'lives-low' : ''}>${t('board.livesFact', '{n} life left|{n} lives left', { n: lv.left, count: lv.left })}</span>` : null].filter(Boolean)
           .map((x, i) => html`${i ? ' · ' : ''}<span class="fact">${x}</span>`)
         : playingHere ? t('board.playingNoTeam', 'playing – no team yet')
@@ -489,7 +489,7 @@ function LiveTab({ warnings }) {
 function SoloTeam({ team, areaOf, isDead, onPick, marksOf }) {
   const { doc, manifest, runData } = useApp();
   const r = getRules(doc, manifest);
-  const { cap, boss, tight, base: tightBase } = levelCap(doc, manifest, 'p1');
+  const { cap, boss, tight, base: tightBase, source, pct } = levelCap(doc, manifest, 'p1');
   const l = live(doc, 'p1');
   const over = cap && r.levelCaps ? team.filter((m) => m.level > cap).length : 0;
   return html`<section class="solo-team">
@@ -498,7 +498,8 @@ function SoloTeam({ team, areaOf, isDead, onPick, marksOf }) {
       caption=${(m) => `${areaOf(m)}${cap && r.levelCaps && m.level > cap ? ` · ${t('solo.overCap', 'over the cap')}` : ''}`} />
     <aside class="solo-side panel">
       ${cap && r.levelCaps ? html`<div class=${`solo-cap ${over ? 'over' : ''}`}><span class="small muted">${t('cap.title', 'Level cap')}</span>
-        <b class="num">${cap}</b><span class="small">${boss?.name || ''}</span>${tight && html`<span class="tiny faint">${t('modes.capTight', 'Tight caps: {base} − {n}', { base: tightBase, n: TIGHT_CAPS })}</span>`}</div>` : null}
+        <b class="num">${cap}</b><span class="small">${boss?.name || ''}</span>${tight && html`<span class="tiny faint">${t('modes.capTight', 'Tight caps: {base} − {n}', { base: tightBase, n: TIGHT_CAPS })}</span>`}
+        ${source === 'scaled' && html`<span class="tiny cap-est-note">≈ ${capEstimateText(pct)}</span>`}</div>` : null}
       ${over > 0 && html`<p class="warning error">${t('solo.overCapN', '{n} Pokémon over the cap – box them before the boss.|{n} Pokémon over the cap – box them before the boss.', { n: over, count: over })}</p>`}
       <dl class="solo-facts">
         <dt>${t('solo.box', 'In the box')}</dt><dd class="num">${l?.boxCount ?? '–'}</dd>
@@ -623,7 +624,7 @@ function RoutesTab() {
           if (onlyOpen || q) return null;
           const beaten = !!bosses[item.key];
           return html`<div class=${`boss ${beaten ? 'beaten' : ''} ${cap.boss?.key === item.key ? 'next' : ''}`}>
-            <strong>${item.name}</strong>${item.cap != null && html`<span>${t('routes.cap', 'Level cap {n}', { n: item.cap })}</span>`}<span class="spacer"></span>
+            <strong>${item.name}</strong>${item.cap != null && html`<span>${item.estimated ? t('routes.capEstimated', 'Level cap ≈{n}', { n: item.cap }) : t('routes.cap', 'Level cap {n}', { n: item.cap })}</span>`}<span class="spacer"></span>
             <button class="btn small ghost" onClick=${() => { doc.set(`boss:${item.key}`, beaten ? null : { at: Date.now(), by: me }); if (!beaten) feed(doc, { type: 'boss', slot: me, msg: msg('feed.boss', '{boss} defeated!', { boss: { area: item.key } }), text: t('feed.boss', '{boss} defeated!', { boss: item.name }) }); }}>
               ${beaten ? t('routes.beaten', 'defeated') : t('routes.markBeaten', 'mark as defeated')}</button>
           </div>`;

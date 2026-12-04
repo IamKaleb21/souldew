@@ -19,7 +19,7 @@ import {
   DRAW_KEYS, LINK_PREFIX, rouletteDue, drawRoulette, bombDue, drawBomb, typesDue, drawTypes, drawLink, linkWrites, linkActive, linkedTeam,
   newSeed, modeOn, earlyTypes,
 } from '/shared/modes.mjs';
-import { vanillaCapFor, gymCapsFamily, romCapFor, levelCapFor, hgssCaps } from '/shared/routes.mjs';
+import { baseCap } from '/shared/caps.mjs';
 
 /** The app's announcement that it knows the challenge modes (`app:<slot>`). */
 export const APP_MODES = 1;
@@ -175,19 +175,14 @@ export function startDirector(doc, manifest) {
 
 // ---- the type lottery's pools -------------------------------------------------------------------------------------
 
-/** The level of the first boss's strongest Pokémon in `slot`'s game (no badges yet) – null when it can't be told. */
+/**
+ * The level of the first boss's strongest Pokémon in `slot`'s game (no badges yet) – null when it can't be told. The
+ * same cap the board shows before the first badge (shared/caps.mjs: in a randomized run the game's own trainers, else
+ * the unmodified game's with the randomizer's level change).
+ */
 export function firstCap(doc, manifest, slot) {
-  const profile = profileOf(manifest);
-  if (profile.curated) {
-    if (profile.noCaps) return null;
-    const caps = hgssCaps(manifest);
-    return caps ? levelCapFor(0, {}, caps === 'vanilla').cap ?? null : null;
-  }
-  if (!manifest?.game?.hackId && !manifest?.game?.hackName && !manifest?.patch && !manifest?.randomizer?.enabled) {
-    const v = vanillaCapFor(gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId), 0);
-    if (v?.cap) return v.cap;
-  }
-  return romCapFor(doc.get(`romcaps:${slot}`, null), 0)?.cap ?? null;
+  if (profileOf(manifest).noCaps) return null;
+  return baseCap({ manifest, badges: 0, badgesRead: true, trials: 0, romcaps: doc.get(`romcaps:${slot}`, null) }).cap ?? null;
 }
 
 /**

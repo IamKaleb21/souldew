@@ -31,6 +31,21 @@
   by a mode. Like every widget they follow the run, your theme, streamer mode and reduced motion. The stream API has a
   new `modes` object and events for them.
 - **Three new trophies:** House Rules (win a run with a challenge mode on), Rien ne va plus and Hot Potato.
+- **Level caps in randomized runs are right now.** With the randomizer's "Adjust trainer levels" (Sun/Moon, Ultra
+  Sun/Ultra Moon: also "Adjust totem levels") the cap used to be the unmodified game's – a HeartGold run with +45 %
+  showed 13 for Falkner, whose team was at 19. Now the cap follows the randomized trainers everywhere it shows: the run
+  strip, the board, the routes list, the play view, the rule checks, the stream API / OBS, the hard cap and Tight caps
+  (5 below the corrected cap):
+  - Black/White and Black 2/White 2 take the caps read from the randomized game's own trainers instead of the original
+    games' table (a randomized Black 2 showed "13 · gym 1").
+  - HeartGold/SoulSilver, X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon and the Game Boy games work
+    the cap out from the original game's and your level change, exactly the way the randomizer changes the levels.
+    Such a cap is marked "≈" with a line saying it's estimated (the stream API: `estimated`, `levelChange`).
+  - FireRed, LeafGreen, Ruby, Sapphire and Emerald: the caps couldn't be read from a game whose trainers' teams the
+    randomizer had rewritten (extra Pokémon for bosses, other movesets – "Nuzlocke hard mode") – so no cap at all, and
+    no hard cap in Emerald. They are read again.
+  - Sun/Moon, Ultra Sun/Ultra Moon name the cap's boss "Trial: Ilima" / "Grand trial: Hala" – the 12 is the cap for the
+    totem of Ilima's trial, not for the battle against Ilima himself.
 
 ## 3.0.3
 

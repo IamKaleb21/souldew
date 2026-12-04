@@ -1,7 +1,8 @@
 // SoulLink domain logic on top of the shared run document. Game-agnostic: HeartGold/SoulSilver
 // (incl. Definitive HG) use a curated route list with level caps, every other game builds its
 // area list on the fly from the catch locations the players report.
-import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, levelCapFor, hgssCaps, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from '/shared/routes.mjs';
+import { PROGRESSION, VANILLA_CAPS, areaForMetLocation, hgssCaps, prettyTrainer } from '/shared/routes.mjs';
+import { baseCap, isHgssRun, levelChange, uprLevel } from '/shared/caps.mjs';
 import { gen4data, speciesName, pokeapi, giftItemName, itemNameByKey, gameById as catalogGame, typeLabel } from './data.mjs';
 import { t, currentLang } from './i18n.mjs';
 import { ALL_SLOTS, slotsOf, runMode, isNuzlocke, isTogether, othersOf, runSection } from '/shared/slots.mjs';
@@ -65,8 +66,7 @@ export function locationName(gen, id) {
 
 /** Which route list a run uses. */
 export function profileOf(manifest) {
-  const code = String(manifest?.game?.code || '').toUpperCase();
-  if (['IPKE', 'IPGE', 'IPKD', 'IPGD', 'IPKF', 'IPGF', 'IPKS', 'IPGS', 'IPKI', 'IPGI'].includes(code)) {
+  if (isHgssRun(manifest)) {
     // the route list is the game's map – a hack on it keeps it; the caps only when they are known (routes.mjs hgssCaps)
     const caps = hgssCaps(manifest);
     return { id: 'hgss', curated: true, vanillaCaps: caps === 'vanilla', noCaps: !caps };
@@ -113,10 +113,15 @@ export function progression(doc, manifest) {
   let list;
   if (profile.curated) {
     const bossNames = BOSS_NAMES();
+    // each boss's cap as the next-boss cap shows it (levelCap): the randomizer's level change (shared/caps.mjs), Tight caps
+    const change = levelChange(manifest)?.trainers;
+    const r = rules(doc, manifest);
+    const bossCap = (cap) => (cap == null ? cap : isTogether(manifest) ? uprLevel(cap, change) : tightCap(uprLevel(cap, change), r));
     list = PROGRESSION.map((x) => ({
       ...x,
       name: x.kind === 'boss' ? bossNames[x.key] || x.name : (x.special === 'starter' ? t('area.starter', 'Starter') : locationName(4, x.met[0]) || x.name),
-      cap: x.kind !== 'boss' ? x.cap : profile.noCaps ? null : profile.vanillaCaps ? VANILLA_CAPS[x.key] ?? x.cap : x.cap,
+      cap: x.kind !== 'boss' ? x.cap : profile.noCaps ? null : bossCap(profile.vanillaCaps ? VANILLA_CAPS[x.key] ?? x.cap : x.cap),
+      ...(x.kind === 'boss' && change && !profile.noCaps ? { estimated: true } : {}),
     }));
   } else {
     list = [{ kind: 'area', key: 'starter', name: t('area.starter', 'Starter'), met: [], special: 'starter' }];
@@ -1140,16 +1145,18 @@ export function counts(doc, manifest) {
 
 /**
  * Does this run's randomizer change the bosses' levels (souldew's randomizer: "Adjust trainer levels" – Sun/Moon, Ultra
- * Sun/Ultra Moon also the totems' – with a change other than 0)? The curated caps are the unmodified game's – the cap
- * then says so.
+ * Sun/Ultra Moon also the totems' – with a change other than 0)? The caps then come from the game's trainers or are
+ * worked out from the unmodified game's (shared/caps.mjs).
  */
 export function levelsChanged(manifest) {
-  const r = manifest?.randomizer;
-  const v = r?.values || {};
-  const on = (flag, pct) => !!v[flag] && Number(v[pct] || 0) !== 0;
-  return !!r?.enabled && (on('trainersLevelModified', 'trainersLevelModifier') || on('totemLevelsModified', 'totemLevelModifier'));
+  return !!levelChange(manifest);
 }
 
+/**
+ * The level cap of a player: { cap, boss: { key, name, … }, source, … } (shared/caps.mjs baseCap – `source` 'rom',
+ * 'table' or 'scaled': worked out from the unmodified game with the randomizer's level change `pct`, the app says
+ * "estimated"). With Tight caps `cap` is 5 lower, `base` the game's own and `tight` set.
+ */
 export function levelCap(doc, manifest, slot) {
   const r = baseLevelCap(doc, manifest, slot);
   // Tight caps (shared/modes.mjs): every cap 5 lower – the board, the play view, the checks, the hard cap
@@ -1160,27 +1167,29 @@ export function levelCap(doc, manifest, slot) {
 
 function baseLevelCap(doc, manifest, slot) {
   const profile = profileOf(manifest);
-  if (!profile.curated) {
-    const l = live(doc, slot);
-    const bossName = (b) => (b.badge !== undefined ? (b.leader ? t('cap.gymLeader', '{name} (gym {n})', { name: prettyTrainer(b.leader), n: b.badge + 1 }) : t('cap.gym', 'Gym {n}', { n: b.badge + 1 }))
-      : { champion: t('cap.champion', 'Champion'), 'elite four': t('cap.eliteFour', 'Elite Four') }[b.key] || b.name);
-    // Gen 1/2 and 5: the curated gym aces by live badge count – not for a ROM hack, whose trainers have other levels
-    // (3DS: X/Y and Omega Ruby/Alpha Sapphire by badges, Sun/Moon and Ultra Sun/Ultra Moon by the trials passed – the
-    // trial Z-Crystals in the bag)
-    if (!manifest?.game?.hackId && !manifest?.game?.hackName && !manifest?.patch) {
-      const family = gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId);
-      const v = vanillaCapFor(family, capsByTrials(family) ? l?.trials : l?.badges);
-      if (v) return { cap: v.cap, boss: { ...v.boss, name: bossName(v.boss) }, vanilla: true, ...(levelsChanged(manifest) ? { levelsChanged: true } : {}) };
-    }
-    // any other game: the caps read from its own trainers (shared/live/romcaps.mjs – the play view files them), with
-    // badges read from the game itself; nothing (no cap shown) when either is unknown
-    const r = romCapFor(doc.get(`romcaps:${slot}`, null), l?.badgesRead ? l.badges : undefined);
-    return r ? { cap: r.cap, boss: { ...r.boss, name: bossName(r.boss) }, rom: true } : { cap: null, boss: null };
-  }
-  if (profile.noCaps) return { cap: null, boss: null };
-  const badges = live(doc, slot)?.badges ?? 0;
-  const r = levelCapFor(badges, doc.scan('boss:'), profile.vanillaCaps);
-  return { cap: r.cap, boss: r.boss ? { ...r.boss, name: BOSS_NAMES()[r.boss.key] || r.boss.name } : null };
+  if (profile.curated && profile.noCaps) return { cap: null, boss: null };
+  const l = live(doc, slot);
+  // (HeartGold/SoulSilver: the badges as last read, 0 before – a boss marked beaten on the board counts as beaten;
+  // Gen 7: the trials passed; the caps read from the game need badges read from the game itself)
+  const r = baseCap({ manifest, badges: profile.curated ? l?.badges ?? 0 : l?.badges, badgesRead: !!l?.badgesRead, trials: l?.trials,
+    romcaps: doc.get(`romcaps:${slot}`, null), defeated: profile.curated ? doc.scan('boss:') : {} });
+  if (!r.boss) return r;
+  if (profile.curated) return { ...r, boss: { ...r.boss, name: BOSS_NAMES()[r.boss.key] || r.boss.name } };
+  return { ...r, boss: { ...r.boss, name: capBossName(r.boss) } };
+}
+
+/** "≈ 19": how a cap worked out from the unmodified game with the randomizer's level change `pct` came about. */
+export function capEstimateText(pct) {
+  return t('cap.estimated', 'Estimated: the unmodified game’s cap with this run’s randomizer level change ({pct}).', { pct: `${pct > 0 ? '+' : '−'}${Math.abs(pct)} %` });
+}
+
+/** A boss of the gym-ace tables or the caps read from a game, named for the cap: "Cheren (gym 1)", "Trial: Ilima" … */
+function capBossName(b) {
+  if (b.badge !== undefined) return b.leader ? t('cap.gymLeader', '{name} (gym {n})', { name: prettyTrainer(b.leader), n: b.badge + 1 }) : t('cap.gym', 'Gym {n}', { n: b.badge + 1 });
+  // Sun/Moon, Ultra Sun/Ultra Moon: a trial's totem, a kahuna's grand trial (T95: "12 – Ilima" read as Ilima himself)
+  if (b.trial === 'grand') return t('cap.grandTrial', 'Grand trial: {name}', { name: b.name });
+  if (b.trial) return t('cap.trial', 'Trial: {name}', { name: b.name });
+  return { champion: t('cap.champion', 'Champion'), 'elite four': t('cap.eliteFour', 'Elite Four') }[b.key] || b.name;
 }
 
 // ---------------------------------------------------------------------------

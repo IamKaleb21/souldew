@@ -13,7 +13,8 @@ import { withBombCosts, tightCap, TIGHT_CAPS } from './modes.mjs';
 import { legendaryKind } from './legendaries.mjs';
 import { rulesWithDefaults } from './rules.mjs';
 import { livesLeft, livesOf, deathsIn } from './lives.mjs';
-import { levelCapFor, hgssCaps, gymCapsFamily, vanillaCapFor, romCapFor, prettyTrainer, capsByTrials } from './routes.mjs';
+import { prettyTrainer } from './routes.mjs';
+import { baseCap, isHgssRun } from './caps.mjs';
 
 export const API_VERSION = 1;
 export const API_PREFIX = '/api/v1';
@@ -92,7 +93,6 @@ function playTime(pt) {
   return null;
 }
 
-/** HeartGold/SoulSilver (and Definitive HG) have curated level caps – the same test as web/lib/run.mjs profileOf. */
 // HeartGold/SoulSilver's bosses in English (the app shows them translated: web/lib/run.mjs BOSS_NAMES)
 const BOSS_NAMES = {
   'rival-1': 'Rival (Cherrygrove)', falkner: 'Falkner', bugsy: 'Bugsy', 'rival-2': 'Rival (Azalea)', whitney: 'Whitney', morty: 'Morty',
@@ -100,11 +100,12 @@ const BOSS_NAMES = {
   will: 'Will (Elite Four)', koga: 'Koga (Elite Four)', bruno: 'Bruno (Elite Four)', karen: 'Karen (Elite Four)', lance: 'Lance (Champion)',
   'kanto-leaders': 'Kanto Gym Leaders', blue: 'Blue', red: 'Red',
 };
-const HGSS = ['IPKE', 'IPGE', 'IPKD', 'IPGD', 'IPKF', 'IPGF', 'IPKS', 'IPGS', 'IPKI', 'IPGI'];
 
 /**
- * The level cap of a player with `badges`, when the run uses caps and the game has them: { cap, boss } or null. With
- * the Tight caps mode `cap` is TIGHT_CAPS lower – `base` then holds the game's own cap and `tight` the difference.
+ * The level cap of a player with `badges`, when the run uses caps and the game has them: { cap, boss } or null – the
+ * same cap the app shows (shared/caps.mjs baseCap). `estimated` (with the randomizer's `levelChange` in percent): worked
+ * out from the unmodified game's cap, not read from the randomized game. With the Tight caps mode `cap` is TIGHT_CAPS
+ * lower – `base` then holds the game's own cap and `tight` the difference.
  */
 export function levelCapOf(manifest, rules, raw, badges, slot = null) {
   const r = baseCapOf(manifest, rules, raw, badges, slot);
@@ -114,26 +115,17 @@ export function levelCapOf(manifest, rules, raw, badges, slot = null) {
 
 function baseCapOf(manifest, rules, raw, badges, slot) {
   if (!rules?.levelCaps || !Number.isInteger(badges)) return null;
-  if (HGSS.includes(String(manifest?.game?.code || '').toUpperCase())) {
-    const caps = hgssCaps(manifest);
-    if (!caps) return null;
-    const defeated = {};
-    for (const [k, e] of Object.entries(raw)) if (k.startsWith('boss:') && e?.v) defeated[k.slice(5)] = e.v;
-    const r = levelCapFor(badges, defeated, caps === 'vanilla');
-    return { cap: r.cap, boss: r.boss ? { key: r.boss.key, name: BOSS_NAMES[r.boss.key] || r.boss.key } : null };
-  }
-  const name = (b) => b.name || (b.badge !== undefined ? (b.leader ? `${prettyTrainer(b.leader)} (gym ${b.badge + 1})` : `Gym ${b.badge + 1}`) : b.key);
-  // the curated gym aces of the unmodified games (a ROM hack's trainers have other levels) – Sun/Moon, Ultra Sun/Ultra
-  // Moon by the trials passed (live:<slot>.trials, web/lib/run.mjs) instead of badges …
-  const family = gymCapsFamily(manifest?.game?.id || manifest?.base?.gameId || '');
-  const trials = slot ? raw?.[`live:${slot}`]?.v?.trials : undefined;
-  const count = capsByTrials(family) ? (Number.isInteger(trials) ? trials : null) : badges;
-  const v = manifest?.game?.hackId || manifest?.game?.hackName || manifest?.patch ? null : vanillaCapFor(family, count);
-  if (v) return { cap: v.cap, boss: { key: v.boss.key, name: name(v.boss) } };
-  // … else the caps read from the player's game (romcaps:<slot>, web/lib/run.mjs) once its badges were read
+  const hgss = isHgssRun(manifest);
+  const defeated = {};
+  if (hgss) for (const [k, e] of Object.entries(raw || {})) if (k.startsWith('boss:') && e?.v) defeated[k.slice(5)] = e.v;
   const live = slot ? raw?.[`live:${slot}`]?.v : null;
-  const r = live?.badgesRead ? romCapFor(raw?.[`romcaps:${slot}`]?.v, badges) : null;
-  return r ? { cap: r.cap, boss: { key: r.boss.key, name: name(r.boss) } } : null;
+  const r = baseCap({ manifest, badges, badgesRead: !!live?.badgesRead, trials: Number.isInteger(live?.trials) ? live.trials : undefined,
+    romcaps: slot ? raw?.[`romcaps:${slot}`]?.v ?? null : null, defeated });
+  if (!r.cap) return null;
+  const name = (b) => (hgss ? BOSS_NAMES[b.key] || b.key
+    : b.badge !== undefined ? (b.leader ? `${prettyTrainer(b.leader)} (gym ${b.badge + 1})` : `Gym ${b.badge + 1}`)
+      : b.trial === 'grand' ? `Grand trial: ${b.name}` : b.trial ? `Trial: ${b.name}` : b.name || b.key);
+  return { cap: r.cap, boss: r.boss ? { key: r.boss.key, name: name(r.boss) } : null, ...(r.source === 'scaled' ? { estimated: true, levelChange: r.pct } : {}) };
 }
 
 /**

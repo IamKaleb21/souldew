@@ -7,7 +7,7 @@ import { Icon } from '../lib/icons.mjs';
 import { t, currentLang } from '../lib/i18n.mjs';
 import { speciesName, speciesFormName, typeLabel, moveName, romTypesNow, pokeapi } from '../lib/data.mjs';
 import {
-  party as partyAreas, live, pairState, encounter, levelCap, rules as getRules, dupeOf, players as getPlayers,
+  party as partyAreas, live, pairState, encounter, levelCap, capEstimateText, rules as getRules, dupeOf, players as getPlayers,
   areaName, causeText, slotsOf, othersOf, openAreas, isNuzlocke, isTogether, pairTypeClash, typeHelpOn, progression, lives as getLives, livesFor, modeStateOf,
 } from '../lib/run.mjs';
 import { statusOf, statusLabel, shownLevel } from './party.mjs';
@@ -75,7 +75,10 @@ export function RunStrip({ mine, onRules }) {
   const r = getRules(doc, manifest);
   const names = getPlayers(doc, manifest);
   const solo = isNuzlocke(manifest);
-  const { cap, boss, vanilla, levelsChanged } = r.levelCaps ? levelCap(doc, manifest, me) : {};
+  const { cap, boss, vanilla, source, pct } = r.levelCaps ? levelCap(doc, manifest, me) : {};
+  // worked out from the unmodified game with the randomizer's level change (shared/caps.mjs) – said in so many words, not
+  // only on hover (#25: a HeartGold rando's "13" was the unmodified game's, Falkner's team was at 19)
+  const estimated = source === 'scaled' ? capEstimateText(pct) : null;
   const top = Math.max(0, ...(mine || []).filter((m) => !m.isEgg).map((m) => m.level || 0));
   const state = !cap || !top ? 'ok' : top > cap ? 'over' : top >= cap - 2 ? 'near' : 'ok';
   const blocked = blockedTypes(doc, runData, me, manifest);
@@ -91,14 +94,15 @@ export function RunStrip({ mine, onRules }) {
     : t('session.livesShared', 'shared life left|shared lives left', { count: lv?.left });
   return html`<section class="run-strip">
     <div class="rs-row">
-      ${cap ? html`<div class=${`cap ${state}`} title=${vanilla ? (levelsChanged ? t('cap.levelsChangedHint', 'Ace level of the next boss in the unmodified game – this run’s randomizer changed the trainers’ levels') : t('cap.vanillaHint', 'Ace level of the next boss in the unmodified game')) : ''}>
-        <span class="cap-k">${t('cap.title', 'Level cap')}</span><b class="num">${cap}</b>
+      ${cap ? html`<div class=${`cap ${state}`} title=${estimated || (vanilla ? t('cap.vanillaHint', 'Ace level of the next boss in the unmodified game') : '')}>
+        <span class="cap-k">${t('cap.title', 'Level cap')}</span>${estimated && html`<span class="cap-est" aria-label=${t('cap.estimatedShort', 'estimated')}>≈</span>`}<b class="num">${cap}</b>
         ${boss?.name && html`<span class="cap-boss">${boss.name}</span>`}
         ${top > 0 && html`<span class="cap-top">${t('cap.yourTop', 'yours: Lv {lv}', { lv: top })}</span>`}
       </div>` : !r.levelCaps ? html`<div class="cap"><span class="cap-k">${t('cap.off', 'No level caps')}</span></div>`
         : html`<span class="grow"></span>`}
       ${onRules && html`<button class="btn small ghost rs-rules" onClick=${onRules} title=${t('session.rulesHint', 'Change the run rules without leaving the game')}><${Icon} name="scroll" size=${14} />${t('session.rules', 'Rules')}</button>`}
     </div>
+    ${estimated && html`<p class="tiny muted rs-est">${estimated}</p>`}
     ${hardOff && html`<p class="tiny muted rs-hard">${hardOff}</p>`}
     ${state === 'near' && top === cap && heldCap(doc, me) === cap ? html`<p class="rs-warn held">${t('cap.atHeld', 'At the cap – EXP is held until {boss}.', { boss: boss?.name || t('cap.nextBoss', 'the next boss') })}</p>`
       : state === 'near' && html`<p class="rs-warn near">${top === cap ? t('cap.at', 'At the cap – don’t level further before {boss}.', { boss: boss?.name || '' }) : t('cap.near', 'Close to the cap: {n} level left.|Close to the cap: {n} levels left.', { n: cap - top, count: cap - top })}</p>`}

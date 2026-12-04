@@ -14,6 +14,7 @@ import { parseFindQuery, lobbyQuery, isEmptyQuery } from '../../lib/hubsearch.mj
 import { seatsOf, reliabilityText, whenText, tzLabel, localOffset, langName, LOBBY_LANGS, modeName, dayName } from '../../lib/hubview.mjs';
 import { departures } from '../../lib/hubweek.mjs';
 import { applyTemplate, rulesSummary, differsFrom, skippedText } from '/shared/ruletemplates.mjs';
+import { bossModeAvailable } from '/shared/modes.mjs';
 import { useMyTemplates, browseTemplates } from '../../lib/mytemplates.mjs';
 import { openWizardWithPrefill } from '../../lib/hubprefill.mjs';
 import { HubIcon, Head, Cover, HubAvatar, UserChip, DiscordTag, ReportDialog, TemplateTag, gameLabel, nameOf } from './parts.mjs';
@@ -221,7 +222,7 @@ function TemplatePicker({ mode, gameId, picked, onPick, appVersion, signedIn }) 
     browseTemplates({ scope: 'popular', mode, gameId }).then(setPop).catch(() => setPop({ templates: [] }));
   }, [scope]);
   const list = (scope === 'popular' ? pop?.templates : mine.data?.templates) || [];
-  const fits = (tpl) => applyTemplate(tpl, { mode: mode === 'nuzlocke' ? 'nuzlocke' : 'soullink', appVersion, gameId });
+  const fits = (tpl) => applyTemplate(tpl, { mode: mode === 'nuzlocke' ? 'nuzlocke' : 'soullink', appVersion, gameId, boss: gameId ? bossModeAvailable(gameId) : undefined });
   return html`<div class="stack hb-picker">
     <div class="seg small" role="radiogroup" aria-label=${t('hub.tpl.which', 'Which templates')}>
       ${[['mine', t('hub.tpl.mine', 'My templates')], ['saved', t('hub.tpl.saved', 'Saved')], ['popular', t('hub.tpl.popular', 'Popular')]].filter(([id]) => signedIn || id === 'mine')

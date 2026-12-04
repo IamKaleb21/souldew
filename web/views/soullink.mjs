@@ -17,6 +17,7 @@ import { NewTogether, TogetherJoinStep, TogetherBoard, TogetherIntro } from './p
 import { NUZLOCKE_RULES, joinNames, shinyNote } from '../lib/run.mjs';
 import { NEW_RUN_RULES, MODE_DEFAULTS } from '/shared/rules.mjs';
 import { ChallengeModes } from './modes.mjs';
+import { withModeRules, bossModeAvailable, MODE_RULE_KEYS } from '/shared/modes.mjs';
 import { suggestSlot } from '../lib/invitecode.mjs';
 import { Board, InviteBody } from './board.mjs';
 import { JoinCode } from './invitecode.mjs';
@@ -781,6 +782,7 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
     const r = applyTemplate(raw, {
       mode, appVersion: meta.appVersion || null, gameId: runGameId, system: runSystem, hack: !!(hack || customHack || patchId),
       link: solo ? undefined : canLink, raids: solo ? undefined : RAID_SYSTEMS.includes(runSystem), clock: runSystem ? hasClock(runSystem, familyOfGame(runGameId)) : undefined,
+      boss: game?.id ? bossModeAvailable(game.id, { hack: !!(hack || customHack || patchId) }) : undefined,
     });
     if (r.needsUpdate) {
       setApplied({ ...meta, raw, needsUpdate: true, skipped: [] });
@@ -788,13 +790,16 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
     }
     const k = r.keys;
     if (solo) {
+      // (the challenge modes sit with the lives – shared/modes.mjs withModeRules: Tight caps switches level caps on)
+      const fixed = withModeRules({ ...NUZLOCKE_RULES, ...MODE_DEFAULTS }, k, 'nuzlocke');
       const nz = { ...NUZLOCKE_RULES };
-      for (const [key, v] of Object.entries(k)) if (!['lives', 'livesPool', 'typeHelp', 'startAtBalls'].includes(key)) nz[key] = v;
+      for (const [key, v] of Object.entries(k)) if (!['lives', 'livesPool', 'typeHelp', 'startAtBalls', ...MODE_RULE_KEYS].includes(key)) nz[key] = v;
+      if (fixed.levelCaps && !nz.levelCaps) nz.levelCaps = fixed.levelCaps;
       setNzRules(nz);
-      setLives({ lives: k.lives > 0 ? k.lives : 0, livesPool: k.livesPool === 'player' ? 'player' : 'shared' });
+      setLives({ lives: k.lives > 0 ? k.lives : 0, livesPool: k.livesPool === 'player' ? 'player' : 'shared', ...Object.fromEntries(MODE_RULE_KEYS.map((m) => [m, fixed[m]])) });
       setTypeHelp(k.typeHelp !== false);
       setStartAtBalls(typeof k.startAtBalls === 'boolean' ? k.startAtBalls : NEW_RUN_RULES.startAtBalls);
-    } else setSlRules({ ...soulLinkDefaults(), ...k });
+    } else setSlRules(withModeRules(soulLinkDefaults(), k, 'soullink'));
     setApplied({ ...meta, raw, base: { keys: k, modes: r.modes }, skipped: r.skipped, needsUpdate: false });
   }
   const changedFromTemplate = !!applied?.base && differsFrom(applied.base.keys, applied.base.modes, templateFromRules(rulesNow, [], { mode }).keys, []);

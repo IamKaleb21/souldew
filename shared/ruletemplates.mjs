@@ -3,18 +3,22 @@
 // a lobby or a weekly challenge. Pure: the page (web/lib/mytemplates.mjs), the local server (server/lib/accounts/hub.mjs)
 // and the tests use the same rules.
 //
-// A template carries `keys` (the rule values, shared/rules.mjs names) and `modes` (challenge modes – none in this app
-// version yet; a template from a newer app may name some). Applying one never half-applies: a key or mode this app
+// A template carries `keys` (the rule values, shared/rules.mjs names – the 3.1 challenge modes included: they are rules,
+// `roulette`, `bomb`, `bombBlast` …, shared/modes.mjs) and `modes` (a list for twists that aren't rules – none in this
+// app version; a template from a newer app may name some). Applying one never half-applies: a key or mode this app
 // doesn't know, or a template made with a newer app, asks for an update instead (`needsUpdate`). What doesn't fit the
 // game or the run's mode is skipped and said (`skipped`) – never silently.
 import { SOULLINK_RULE_KEYS } from './hostrules.mjs';
 import { CHEAT_GROUPS } from './rules.mjs';
 import { LIVES_MIN, LIVES_MAX } from './lives.mjs';
 import { CLOCK_MAX } from './clock.mjs';
+import { MODE_RULE_KEYS, SOULLINK_ONLY, BOMB_LIVES_MIN, BOMB_LIVES_MAX } from './modes.mjs';
 
 /** The solo Nuzlocke's rules (the wizard's NuzlockeRules + lives, balls and type help – not the tool settings). */
 export const NUZLOCKE_RULE_KEYS = ['autoDeath', 'blackout', 'deathless', 'dupes', 'missedDupes', 'shinyClause', 'gifts', 'statics', 'typeClause',
-  'nicknames', 'cheats', 'cheatSet', 'levelCaps', 'hardCap', 'noBattleItems', 'setMode', 'centerLimit', 'lives', 'livesPool', 'typeHelp', 'startAtBalls'];
+  'nicknames', 'cheats', 'cheatSet', 'levelCaps', 'hardCap', 'noBattleItems', 'setMode', 'centerLimit', 'lives', 'livesPool', 'typeHelp', 'startAtBalls',
+  // the challenge modes a solo run can have (Random link needs a partner)
+  ...MODE_RULE_KEYS.filter((k) => !SOULLINK_ONLY.includes(k))];
 
 /** The rules a template of each mode may hold ('any': a template for both – each run takes what fits). */
 export const TEMPLATE_KEYS = {
@@ -23,7 +27,7 @@ export const TEMPLATE_KEYS = {
 };
 const ALL_KEYS = new Set([...SOULLINK_RULE_KEYS, ...NUZLOCKE_RULE_KEYS]);
 
-/** The challenge modes this app knows (none yet – 3.1 brings them). A template naming another one needs a newer app. */
+/** The twists outside the rules this app knows (none – 3.1's challenge modes are rules, in `keys`). Another one needs a newer app. */
 export const KNOWN_MODES = [];
 
 export const TEMPLATE_MODES = ['soullink', 'nuzlocke', 'any'];
@@ -57,6 +61,9 @@ const VALID = {
     linkTrades: oneOf('on', 'off'), linkBattles: oneOf('on', 'off'), linkWagers: oneOf('on', 'off'), linkWagerCap: intIn(0, 999999),
     raids: oneOf('on', 'off'), itemGifts: oneOf('on', 'off'), clock: intIn(0, CLOCK_MAX),
     blackout: oneOf('party', 'box', 'off'), statics: oneOf('area', 'free', 'banned'), centerLimit: intIn(0, 9),
+    // the challenge modes (3.1)
+    roulette: bool, rouletteRespin: bool, typeLottery: bool, typeLotteryEach: bool, bossDeath: bool, tightCaps: bool,
+    bomb: bool, bombBlast: oneOf('run', 'lives'), bombLives: intIn(BOMB_LIVES_MIN, BOMB_LIVES_MAX), randomLink: bool,
   },
 };
 const validFor = (mode, key) => VALID[mode]?.[key] || VALID.both[key] || null;
@@ -108,7 +115,8 @@ export function templateFromRules(rules, modes = [], meta = {}) {
 /**
  * A template → what a run of `ctx` takes from it. ctx: { mode ('soullink' | 'nuzlocke'), appVersion, gameId, system,
  * hack (a ROM hack: no hard cap), link (false: the game can't link), raids (false: no raids), clock (false: no clock),
- * modes (the challenge modes this app knows – default KNOWN_MODES) }.
+ * boss (false: no Boss sudden death for this game – shared/modes.mjs bossModeAvailable), modes (the twists outside the
+ * rules this app knows – default KNOWN_MODES) }.
  * → { keys, modes, skipped: [{ kind: 'rule' | 'mode', id, reason }], needsUpdate }.
  * needsUpdate: a newer app made it, or it names a rule, option or mode this app doesn't know – nothing is applied
  * (keys and modes empty). reason: 'mode' (another run mode's rule), 'game' (this game can't), 'invalid' (a value no
@@ -132,7 +140,7 @@ export function applyTemplate(template, ctx = {}) {
     if (!TEMPLATE_KEYS[mode].includes(k)) { skip(k, 'mode'); continue; }
     // a value written for the other mode's options (a solo "line" dupes clause in a SoulLink): it doesn't fit this run
     const valid = validFor(mode, k);
-    if (!valid(v)) {
+    if (!valid?.(v)) {
       const otherOk = tplMode && tplMode !== mode && validFor(tplMode, k)?.(v);
       skip(k, otherOk ? 'mode' : 'invalid');
       continue;
@@ -141,6 +149,7 @@ export function applyTemplate(template, ctx = {}) {
     if (ctx.link === false && LINK_KEYS.includes(k)) { skip(k, 'game'); continue; }
     if (ctx.raids === false && RAID_KEYS.includes(k)) { skip(k, 'game'); continue; }
     if (ctx.clock === false && k === 'clock' && v !== 0) { skip(k, 'game'); continue; }
+    if (ctx.boss === false && k === 'bossDeath' && v === true) { skip(k, 'game'); continue; }
     keys[k] = v;
   }
   // the cheats' list without the cheats: nothing to allow
@@ -202,6 +211,13 @@ export function rulesSummary(keys, modes, t) {
   if (k.linkTrades === 'off' && k.linkBattles === 'off') out.push(t('tpl.sumNoLink', 'No trades or battles'));
   if (k.typeHelp === false) out.push(t('tpl.sumNoTypeHelp', 'No type help'));
   if (k.startAtBalls === false) out.push(t('tpl.sumFromStart', 'Counts from the start'));
+  // the challenge modes, by the names the modes step gives them
+  if (k.roulette === true) out.push(t('modes.roulette', 'Hardcore Roulette'));
+  if (k.typeLottery === true) out.push(t('modes.typeLottery', 'Type lottery'));
+  if (k.bossDeath === true) out.push(t('modes.bossDeath', 'Boss sudden death'));
+  if (k.tightCaps === true) out.push(t('modes.tightCaps', 'Tight caps'));
+  if (k.bomb === true) out.push(t('modes.bomb', 'Bomb'));
+  if (k.randomLink === true) out.push(t('modes.randomLink', 'Random link'));
   for (const m of Array.isArray(modes) ? modes : []) out.push(m);
   return out;
 }

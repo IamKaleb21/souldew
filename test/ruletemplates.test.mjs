@@ -66,11 +66,11 @@ test('applying a solo template to a SoulLink (and back): the other mode’s rule
 
 test('never half-applied: unknown rules, unknown modes or a newer app ask for an update', () => {
   for (const tpl of [
-    { keys: { dupes: 'both', roulette: true }, modes: [] },
-    { keys: { dupes: 'both' }, modes: ['roulette'] },
-    { keys: { dupes: 'both' }, modes: [], app_version: '3.1.0' },
+    { keys: { dupes: 'both', fogOfWar: true }, modes: [] },
+    { keys: { dupes: 'both' }, modes: ['fog'] },
+    { keys: { dupes: 'both' }, modes: [], app_version: '3.9.0' },
   ]) {
-    const r = applyTemplate(tpl, { mode: 'soullink', appVersion: '3.0.3' });
+    const r = applyTemplate(tpl, { mode: 'soullink', appVersion: '3.2.0' });
     assert.deepEqual(r, { keys: {}, modes: [], skipped: [], needsUpdate: true }, JSON.stringify(tpl));
   }
   // a mode this app knows (3.1) goes in; one the game can't do is skipped
@@ -84,6 +84,25 @@ test('never half-applied: unknown rules, unknown modes or a newer app ask for an
   assert.equal(newerVersion('3.0.10', '3.0.9'), true);
   assert.equal(newerVersion('3.0.3', '3.0.3'), false);
   assert.equal(newerVersion('x', '3.0.3'), false);
+});
+
+test('the 3.1 challenge modes travel as rules: saved, applied where the run and the game can have them', () => {
+  const rules = { ...soulLinkDefaults(), roulette: true, rouletteRespin: false, bomb: true, bombBlast: 'lives', bombLives: 4, lives: 3, randomLink: true, bossDeath: true };
+  const tpl = templateFromRules(rules, [], { mode: 'soullink', appVersion: '3.2.0' });
+  for (const k of ['roulette', 'rouletteRespin', 'bomb', 'bombBlast', 'bombLives', 'randomLink', 'bossDeath', 'typeLottery', 'tightCaps']) assert.ok(k in tpl.keys, k);
+  const sl = applyTemplate(tpl, { mode: 'soullink', appVersion: '3.2.0', boss: false });
+  assert.equal(sl.needsUpdate, false);
+  assert.equal(sl.keys.roulette, true);
+  assert.equal(sl.keys.bombLives, 4);
+  assert.equal(sl.keys.bossDeath, undefined, 'a game without Boss sudden death');
+  assert.deepEqual(sl.skipped, [{ kind: 'rule', id: 'bossDeath', reason: 'game' }]);
+  const solo = applyTemplate(tpl, { mode: 'nuzlocke', appVersion: '3.2.0' });
+  assert.equal(solo.keys.randomLink, undefined);
+  assert.ok(solo.skipped.some((x) => x.id === 'randomLink' && x.reason === 'mode'), 'Random link: only in a SoulLink');
+  assert.equal(solo.keys.bomb, true);
+  const odd = applyTemplate({ mode: 'soullink', keys: { bombBlast: 'boom', bombLives: 99 }, modes: [] }, { mode: 'soullink' });
+  assert.deepEqual(odd.skipped.map((x) => [x.id, x.reason]), [['bombBlast', 'invalid'], ['bombLives', 'invalid']]);
+  assert.deepEqual(rulesSummary({ roulette: true, bomb: true, randomLink: false }, [], t), ['Hardcore Roulette', 'Bomb']);
 });
 
 test('changed from the template, the summary and the skip texts', () => {

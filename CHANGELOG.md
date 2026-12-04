@@ -38,6 +38,13 @@
   Now souldew listens to how loud the game plays each song at normal speed and plays it just as loud in fast-forward
   (measured: within ±1 LU on HeartGold, Pokémon Y, Sun and Ultra Moon). Recorded loops (Game Boy, GBA, Diamond/Pearl/
   Platinum) were the game's own sound already and stay as they are.
+- **3DS partner screens no longer stutter (T93).** The 3DS player no longer copies every picture once more, draws the
+  partners' video only at its own frame rate (not on every game frame) and stops drawing it once nobody watches – until
+  now it went on for the rest of the session after the first look. The 3DS video keeps its frame rate (tuned for motion,
+  a little more bitrate) instead of dropping frames.
+- **Partner screens: video or stills per partner.** A partner without a direct link no longer turns everybody's video
+  into still pictures – each watcher gets video or stills on their own, and the stills come up to twice a second as the
+  upload allows (up to 320 px wide, was 192 px every 1.5 s).
 
 ## 3.0.3
 

@@ -169,13 +169,21 @@ public wall and the public web profile are refused).
 | Rule templates (own, saved copies), versions, start/finish/win counts | when you save or share one | until deleted; a shared one others saved stays in their copies as "a former trainer" |
 | Channel messages you write, read markers | when you post (needs a linked Discord account) | with the account; posted to Discord by the bot under your souldew name and picture |
 | Copy of the bridged Discord channels: Discord name, picture, text, attachment names | as Discord members write | 30 days (Discord is the archive); edits and deletes on Discord applied |
-| Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (default off) | latest only; deleted on stop or 5 minutes after the last one |
+| Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (default off; friends, or everyone from 16 – then listed under Live now) | latest only; deleted on stop or 5 minutes after the last one |
+| Live viewers: viewer account + time (only to show "N watching", never who) | when someone opens a live run | 10 minutes; deleted when live watching goes off |
+| Moments of open runs for "Right now": a badge; a death of a Pokémon of level ≥ 20 (dex, nickname, level, place, cause); challenge-mode events | only with the chronicle **public** (16+, community-visible) | 14 days |
+| Weekly challenge progress: badges, deaths (with the Discord id, to the bot's leaderboard) | while a challenge run is going, only with the chronicle on and a linked Discord account | in the bot's leaderboard for the week |
 | Mutes | when you mute someone | until you unmute / the account |
 | Held items with the classifier verdict | when the filter or the classifier holds a text | until a moderator decides; unreviewed after 24 h → removed |
 | Moderation actions (held/removed/restored/hidden/timeout/expired) with reason (statement of reasons), moderator as keyed hash | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
 | Reports: the item and, for messages, the 5 messages before it | when someone reports | 180 days after they are resolved |
 | DSA web notices: url, reason, explanation, optional email | when someone sends the form on hub-rules.html | while needed to handle and document the notice |
 | Public web profile `souldew.app/u/<handle>` | only `16_plus`, only when switched on (default off) | shown while on |
+
+Counts only, no table of their own: the number of people online on the hub's home page (from the account presence of
+people whose status is visible, last 3 minutes), HoF/Graveyard counts, template "used by" counts. Everything
+community-wide is limited to people who opted in, are 16+, aren't suspended, banned on Discord or set to "nobody",
+and never shown to someone they muted or blocked (or who blocked them).
 
 ### The automated check
 

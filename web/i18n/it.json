@@ -4964,5 +4964,15 @@
   "ach.rouletteOut.d": "Perdi una run per colpa della roulette hardcore.",
   "ach.bombOut": "Patata bollente",
   "ach.bombOut.d": "La bomba esplode e mette fine alla tua run.",
-  "err.badDraw": "Questa estrazione non è valida"
+  "err.badDraw": "Questa estrazione non è valida",
+  "dpr.menus": "Nei menu",
+  "dpr.badge": "1 medaglia",
+  "dpr.badges": "{n} medaglie",
+  "dpr.get": "Scarica souldew",
+  "dpr.consoleGame": "Un gioco {console}",
+  "dpr.aGame": "Un gioco",
+  "set.discordActivity": "Mostra su Discord a cosa sto giocando",
+  "set.discordActivityHint": "Il tuo stato su Discord dice «Sta giocando a souldew» con il gioco, la modalità, le tue medaglie e da quanto stai giocando, tramite l’app Discord su questo computer. Mai codici d’invito, percorsi di file o i nomi degli altri giocatori.",
+  "set.discordArea": "Mostra la zona",
+  "set.discordAreaHint": "Dove ti trovi nel gioco, ad esempio «Percorso 104»."
 }

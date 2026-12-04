@@ -4964,5 +4964,15 @@
   "ach.rouletteOut.d": "Pierde una partida por la ruleta hardcore.",
   "ach.bombOut": "Patata caliente",
   "ach.bombOut.d": "La bomba explota y acaba con tu partida.",
-  "err.badDraw": "Este sorteo no es válido"
+  "err.badDraw": "Este sorteo no es válido",
+  "dpr.menus": "En los menús",
+  "dpr.badge": "1 medalla",
+  "dpr.badges": "{n} medallas",
+  "dpr.get": "Consigue souldew",
+  "dpr.consoleGame": "Un juego de {console}",
+  "dpr.aGame": "Un juego",
+  "set.discordActivity": "Mostrar en Discord a qué estoy jugando",
+  "set.discordActivityHint": "Tu estado de Discord dice «Jugando a souldew» con el juego, el modo, tus medallas y cuánto tiempo llevas jugando, a través de la app de Discord de este ordenador. Nunca códigos de invitación, rutas de archivos ni los nombres de los demás jugadores.",
+  "set.discordArea": "Mostrar la zona",
+  "set.discordAreaHint": "Dónde estás en el juego, como «Ruta 104»."
 }

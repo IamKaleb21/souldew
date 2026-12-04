@@ -4964,5 +4964,15 @@
   "ach.rouletteOut.d": "Verliere einen Run durchs Hardcore-Roulette.",
   "ach.bombOut": "Heiße Kartoffel",
   "ach.bombOut.d": "Die Bombe geht hoch und beendet deinen Run.",
-  "err.badDraw": "Diese Ziehung ist ungültig"
+  "err.badDraw": "Diese Ziehung ist ungültig",
+  "dpr.menus": "In den Menüs",
+  "dpr.badge": "1 Orden",
+  "dpr.badges": "{n} Orden",
+  "dpr.get": "souldew holen",
+  "dpr.consoleGame": "Ein {console}-Spiel",
+  "dpr.aGame": "Ein Spiel",
+  "set.discordActivity": "Auf Discord zeigen, was ich spiele",
+  "set.discordActivityHint": "In deinem Discord-Status steht „Spielt souldew“ mit dem Spiel, dem Modus, deinen Orden und wie lange du schon spielst – über die Discord-App auf diesem Computer. Nie Einladungscodes, Dateipfade oder die Namen der anderen Spieler.",
+  "set.discordArea": "Das Gebiet zeigen",
+  "set.discordAreaHint": "Wo du im Spiel bist, etwa „Route 104“."
 }

@@ -57,6 +57,7 @@ import { settingsLink } from '../lib/settingsindex.mjs';
 import { shinyThreshold } from '/shared/shiny.mjs';
 import { ctrUpdateNote } from '../lib/ctrupdate.mjs';
 import { presenceLoop, presenceBody } from '../lib/presence.mjs';
+import { useDiscordPlay, discordGame } from '../lib/discordactivity.mjs';
 import { resolveHotkeys, hotkeyOf, keyMatches } from '../lib/controls.mjs';
 import { uiScaleKeyDown, setPlayKeys } from '../lib/uiscale.mjs';
 import { hotkeyHint, comboLabel } from './guide.mjs';
@@ -384,6 +385,7 @@ export function GameSession({ session, mode }) {
   // alone until the game is found
   const [liveGen, setLiveGen] = useState(null);
   const [liveGame, setLiveGame] = useState(''); // … and its entry's id (the battle helper's catch chance: Ruby/Sapphire's quirk)
+  const [liveBadges, setLiveBadges] = useState(null); // the badges read from the game (Discord: a game outside a run has no run doc)
   const [osd, setOsd] = useState(null);
   const [mine, setMineState] = useState(null); // latest live party read from RAM
   // The live loop reads RAM every 700 ms – only re-render the session when something visible changed.
@@ -1347,6 +1349,7 @@ export function GameSession({ session, mode }) {
               setLiveState({ status: 'live', entry: entry.name });
               if (Number.isInteger(entry.gen)) setLiveGen((g) => (g === entry.gen ? g : entry.gen));
               setLiveGame((g) => (g === entry.id ? g : entry.id || ''));
+              if (Number.isInteger(res.badges)) setLiveBadges((b) => (b === res.badges ? b : res.badges));
               // Sun/Moon, Ultra Sun/Ultra Moon have no badges: the trials passed, by their Z-Crystals in the bag (the level cap)
               const trials = entry.gen === 7 && !fight ? trialsPassed(entry.id, zCrystals(ent, e.read, state)) : undefined;
               if (fc) {
@@ -1743,6 +1746,16 @@ export function GameSession({ session, mode }) {
   infoRef.current = () => stateInfo({ party: myParty, badges: badgeless ? undefined : myLive?.badges, core });
   // progress since the last in-game save → "not saved" warning on close / quit, age in the header
   const guard = useSaveGuard({ id: target.stateId, label: target.label, party: mine, badges: myLive?.badges, running: phase === 'running', paused });
+  // "Show what I'm playing on Discord" (lib/discordactivity.mjs, Settings › Online): the game, the mode, where and how
+  // far, the players online – while the game runs, timed from the moment it first ran
+  const discordStart = useRef(0);
+  if (phase === 'running' && !discordStart.current) discordStart.current = Date.now();
+  useDiscordPlay(phase === 'running' && !ctrFail ? {
+    system: target.system, game: discordGame({ target, manifest }), mode: isRun ? runMode(manifest) : 'solo', area: here?.name || null,
+    badges: badgeless ? null : isRun ? myLive?.badges ?? null : liveBadges,
+    online: others.filter((s) => onlineSlots?.has(s)).length, players: isRun && manifest ? slotsOf(manifest).length : 1, run: isRun ? manifest?.id : null,
+    start: discordStart.current,
+  } : null);
   const focusGame = () => frame.current?.contentWindow?.focus();
   // Controller navigation (lib/padnav.mjs): the game owns the controller while it fills the page and plays; pausing it
   // or opening anything over it (a menu, a panel, a prompt on the screen) hands it to the app.

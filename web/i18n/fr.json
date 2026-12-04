@@ -4964,5 +4964,15 @@
   "ach.rouletteOut.d": "Perds un run à cause de la roulette hardcore.",
   "ach.bombOut": "Patate chaude",
   "ach.bombOut.d": "La bombe explose et met fin à ton run.",
-  "err.badDraw": "Ce tirage n’est pas valide"
+  "err.badDraw": "Ce tirage n’est pas valide",
+  "dpr.menus": "Dans les menus",
+  "dpr.badge": "1 badge",
+  "dpr.badges": "{n} badges",
+  "dpr.get": "Obtenir souldew",
+  "dpr.consoleGame": "Un jeu {console}",
+  "dpr.aGame": "Un jeu",
+  "set.discordActivity": "Afficher sur Discord ce à quoi je joue",
+  "set.discordActivityHint": "Ton statut Discord indique « Joue à souldew » avec le jeu, le mode, tes badges et depuis combien de temps tu joues – via l’app Discord de cet ordinateur. Jamais de codes d’invitation, de chemins de fichiers ni les noms des autres joueurs.",
+  "set.discordArea": "Afficher la zone",
+  "set.discordAreaHint": "Où tu te trouves dans le jeu, comme « Route 104 »."
 }

@@ -77,6 +77,7 @@ export function withoutDevSwitches(env) {
 import { createPlusPack, plusRoutes } from './lib/pluspack.mjs';
 import { createPlusPreviews, servePreview } from './lib/pluspreviews.mjs';
 import { presence as presenceCounter } from './lib/presence.mjs';
+import { discordActivity } from './lib/discordactivity.mjs';
 import { createUsage } from './lib/usage.mjs';
 
 const MIME = {
@@ -513,7 +514,7 @@ export function errorBody(e) {
  * keychain a password prompt): right after listen, or – deferAccount – when the caller calls loadAccount() (the
  * desktop app: once its window is open). An account route that comes earlier starts it itself.
  */
-export function startServer({ port = 7373, host = '127.0.0.1', background = true, secureStore = null, openExternal = null, focus = () => {}, packaged = isPackagedBuild(), rendererSecret = null, deferAccount = false } = {}) {
+export function startServer({ port = 7373, host = '127.0.0.1', background = true, secureStore = null, openExternal = null, focus = () => {}, packaged = isPackagedBuild(), rendererSecret = null, deferAccount = false, discord = false } = {}) {
   // An installed app never takes the account service, a dev pack or a dev key from the environment (only development
   // and tests do) – otherwise a changed environment could send the tokens elsewhere or make the app trust another key.
   const env = packaged ? withoutDevSwitches(process.env) : process.env;
@@ -590,6 +591,10 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   const watchStatus = (runId, manifest) => ({ ...watcher.status(runId), readable: !!parserOfRun(manifest), graveyard: isHgssRun(manifest) });
   // the anonymous "playing now" heartbeat – it reads the setting on every call, so "off" applies at once
   const playingNow = presenceCounter({ enabled: () => loadConfig().presence !== false });
+  // "Show what I'm playing on Discord" (Rich Presence over the local Discord app, server/lib/discordactivity.mjs) – same: off
+  // applies at once. Only the app itself (electron/main.mjs, `npm start`) passes `discord` – a test or a script that starts
+  // this server never touches the Discord app of the computer it runs on.
+  const discordRpc = discordActivity({ enabled: () => loadConfig().discordActivity !== false, allowed: discord === true, env });
   // the anonymous daily usage ping (server/lib/usage.mjs) – same switch; only a packaged app (or a test's mock bot) sends
   const usagePing = createUsage({ enabled: () => loadConfig().presence !== false, allowed: packaged || !!env.SOULDEW_LIVE_URL, env,
     file: join(dirname(CONFIG_PATH), 'usage.json'), configPath: CONFIG_PATH });
@@ -1144,6 +1149,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         handheld: cleanHandheld(config.handheld),
         favourites: cleanFavourites(config.favourites),
         presence: config.presence !== false,
+        // Settings › Online › Discord: "Show what I'm playing on Discord" and its "Show the area" (both on unless switched off)
+        discordActivity: config.discordActivity !== false,
+        discordArea: config.discordArea !== false,
         // Settings › About "Check for updates automatically" – the desktop app's updater reads it (electron/updater.mjs)
         updateCheck: config.updateCheck !== false,
         // the "What's new" cards after an update to a new major version ('3.0'), until closed (server/lib/upgrade.mjs)
@@ -1165,6 +1173,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     for (const k of ['lang', 'onboarded', 'playerName', 'emulatorFor', 'lastRun', 'bootAnimation', 'sounds', 'shareScreen', 'shortcuts', 'controls', 'theme', 'pads', 'speedGuard', 'turboMax', 'fullTurbo', 'nativeCore', 'nativeEngine', 'gbLook', 'gpuBackend', 'gpuFallback', 'nag', 'nagOff', 'padNav', 'ctrRenderer', 'ctrScale', 'wholePixels', 'skin', 'launchAnimation', 'launchPace', 'launchClear', 'handheld', 'favourites', 'presence', 'updateCheck', 'whatsNew', 'uiScale', 'uiScaleHint', 'ctrFfHintOff']) {
       if (k in body) allowed[k] = body[k];
     }
+    // Discord Rich Presence (server/lib/discordactivity.mjs): on unless switched off
+    for (const k of ['discordActivity', 'discordArea']) if (k in body) allowed[k] = body[k] !== false;
     // the "What's new" cards: the page can only close them (the server opens them, server/lib/upgrade.mjs)
     if ('whatsNew' in allowed && allowed.whatsNew !== null) delete allowed.whatsNew;
     // the interface size (shared/uiscale.mjs; electron/main.mjs reads it for the window) and its one-time hint on a big screen
@@ -1236,6 +1246,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     }
     const saved = saveConfig(allowed);
     if (allowed.presence === false) playingNow.stop().catch(() => {}); // switched off: the bot forgets this game right away
+    if (allowed.discordActivity === false) discordRpc.clear(); // switched off: Discord stops showing it right away
     if ('lastRun' in allowed) followCheck(); // another run opened in the app: the overlays that follow it switch
     return saved;
   });
@@ -2290,6 +2301,10 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const body = await readBody(req);
     return body?.playing === false ? { sent: await playingNow.stop() } : playingNow.beat(body);
   });
+
+  // ---- "Show what I'm playing on Discord" (server/lib/discordactivity.mjs): the page's texts on every change and once a
+  // minute – to the Discord app on this computer only (its local socket), with the setting on
+  route('POST', /^\/api\/discord\/activity$/, async (req) => discordRpc.report(await readBody(req)));
 
   // ---- "Share to Discord" (Live runs, server/lib/liveruns.mjs): the token stays here, the page gets the outcome ----
   route('GET', /^\/api\/liveruns$/, (req, m, url) => (url.searchParams.get('check') === '1' ? liveRuns.status() : liveRuns.publicState()));

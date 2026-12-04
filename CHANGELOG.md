@@ -31,6 +31,13 @@
   by a mode. Like every widget they follow the run, your theme, streamer mode and reduced motion. The stream API has a
   new `modes` object and events for them.
 - **Three new trophies:** House Rules (win a run with a challenge mode on), Rien ne va plus and Hot Potato.
+- **Discord shows what you're playing.** While souldew runs on your computer, your Discord status says “Playing
+  souldew” – with the game (ROM hacks by their own name), the mode (SoulLink, Nuzlocke, Play together and how many
+  players are online), the area, your badges, how long you've been playing and a “Get souldew” button; in the menus
+  just “In the menus”. It talks to the Discord app on your computer directly – nothing goes over the internet from
+  souldew – and quietly waits when Discord isn't running. Settings › Online › Discord: “Show what I'm playing on
+  Discord” (on by default) and “Show the area”. Never invite codes, file paths, run names or the other players' names;
+  with streamer mode on, a game souldew doesn't know by name is shown by its console only.
 
 ## 3.0.3
 

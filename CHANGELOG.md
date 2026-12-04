@@ -2,7 +2,7 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
-## Unreleased
+## 3.1.0
 
 - **Challenge modes.** A new step in the run assistant, right after the rules, collects optional twists for a run –
   and Lives moved there too. The host sets them for everyone; the board's Rules tab shows the same list (only the host
@@ -12,7 +12,8 @@
     at the same moment, and the pick is marked on the board and in the play view.
   - **Type lottery:** a wheel draws a type from the ones you can catch early in your game (every type of its wild
     Pokémon when that isn't known). Only Pokémon of that type may join the team – one type for everyone or each their
-    own. A catch of another type still uses up its area; souldew warns and notes it in the log.
+    own. A catch of another type still uses up its area; the board shows an amber note (several of them in one line,
+    with their count) and the log notes it.
   - **Boss sudden death:** a single faint against a gym leader, the Elite Four or the champion ends the run. For Red,
     Blue, Crystal, FireRed, LeafGreen and Emerald (English), where souldew knows every boss for sure.
   - **Tight caps:** every level cap is 5 levels lower.
@@ -21,7 +22,7 @@
   - **Random link (SoulLink):** when a Pokémon dies, a random one of the partner's dies instead of its own partner, and
     the survivors are linked anew.
   - **Blame account:** always there in a SoulLink – at the end of a run souldew shows who caused how many deaths and
-    whose Pokémon took the run down.
+    whose Pokémon took the run down, in the run-over notice and on the board for as long as the run stays ended.
   Draws are made by the host's app, so everyone sees the same result; whoever was away sees it when they come back.
   Nothing changes for runs without the modes. Partners need souldew 3.1 to join a run that uses them.
 - **Challenge modes on stream.** Six new OBS widgets on the Stream page, listed while the open run uses the modes: a
@@ -53,6 +54,15 @@
     no hard cap in Emerald. They are read again.
   - Sun/Moon, Ultra Sun/Ultra Moon name the cap's boss "Trial: Ilima" / "Grand trial: Hala" – the 12 is the cap for the
     totem of Ilima's trial, not for the battle against Ilima himself.
+- **Spanish: a run is a “partida” everywhere** – the app said “run” in many places. Where a text also speaks of a save
+  file, it now says “archivo de guardado” or “partida guardada”, so the two don't get mixed up.
+
+### Known issues
+
+- Boss sudden death was played through in Emerald (a real gym battle against Roxanne). In Red, Blue, Crystal, FireRed
+  and LeafGreen the list of bosses is checked against the games' own data, but not yet in a running gym battle.
+- On a partner's screen, the host's announcements of the roulette's pick and the bomb's placement pop up under
+  “Partner” instead of the host's name.
 
 ## 3.0.3
 

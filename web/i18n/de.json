@@ -594,6 +594,8 @@
   "guide.start": "Erste Schritte",
   "guide.title": "Hilfe",
   "hp.label": "KP",
+  "hub.chn.banned": "Dein Discord-Konto ist auf dem souldew-Discord-Server gebannt – darum kannst du nichts posten, bis der Bann aufgehoben ist. Lesen geht weiterhin.",
+  "hub.err.banned": "Dein Discord-Konto ist auf dem souldew-Discord-Server gebannt – darum kannst du in der Community nichts posten, bis der Bann aufgehoben ist. Einspruch: support@souldew.app.",
   "inbox.assign": "Zuordnen",
   "inbox.caughtAt": "Gefangen: {where}",
   "inbox.causeFainted": "besiegt",

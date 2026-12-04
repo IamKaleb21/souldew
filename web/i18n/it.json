@@ -594,6 +594,8 @@
   "guide.start": "Per iniziare",
   "guide.title": "Aiuto",
   "hp.label": "PS",
+  "hub.chn.banned": "Il tuo account Discord è bannato dal server Discord di souldew, quindi non puoi pubblicare finché il ban non viene revocato. Puoi ancora leggere.",
+  "hub.err.banned": "Il tuo account Discord è bannato dal server Discord di souldew, quindi non puoi pubblicare nella community finché il ban non viene revocato. Per fare ricorso: support@souldew.app.",
   "inbox.assign": "Assegna",
   "inbox.caughtAt": "Luogo di cattura: {where}",
   "inbox.causeFainted": "esausto",

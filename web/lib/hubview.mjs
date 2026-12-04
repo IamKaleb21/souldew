@@ -95,14 +95,15 @@ export function sortChannels(list = []) {
 export const unreadChannels = (list = []) => list.filter((c) => c.kind !== 'lfg' && Number(c.unread) > 0).length;
 
 /**
- * May I write in a channel? → null (yes) or the reason: 'setup' | 'discord' | 'muted' | 'bridge' (the Discord link is down:
- * read-only) | 'lfg' (no chat here).
+ * May I write in a channel? → null (yes) or the reason: 'setup' | 'discord' | 'banned' (banned on the souldew Discord
+ * server) | 'muted' | 'bridge' (the Discord link is down: read-only) | 'lfg' (no chat here).
  */
 export function writeBlock({ channel, bridge, posting } = {}) {
   if (channel?.kind === 'lfg') return 'lfg';
   if (bridge === 'down') return 'bridge';
   const code = posting?.code;
   if (code === 'hub_setup_required') return 'setup';
+  if (code === 'discord_banned') return 'banned';
   if (code === 'hub_muted') return 'muted';
   if (code === 'discord_required') return 'discord';
   return null;

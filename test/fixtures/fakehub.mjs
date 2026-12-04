@@ -17,13 +17,15 @@ export function attachFakeHub(fake) {
     fail: new Map(),
     /** §14 the pinboard: pins per user, uploads by id ({ owner, bytes, type }); mediaType overrides the answer's type */
     pins: new Map(), media: new Map(), mediaType: null, mediaRaw: null,
+    /** GET /v1/hub/me's posting state ({ code, until? } or null) */
+    posting: null,
   };
   const settingsOf = (uid) => {
     if (!hub.settings.has(uid)) hub.settings.set(uid, { age_band: null, rules_accepted: false, chronicle: 'off', feed: false, live_watch: 'off', wall: 'friends', public_profile: false });
     return hub.settings.get(uid);
   };
   hub.setup = (user, s = {}) => Object.assign(settingsOf(user.id), { age_band: '16_plus', rules_accepted: true, ...s });
-  const meOf = (u) => ({ settings: settingsOf(u.id), discord_linked: true, posting: null, new_account_until: null, notices_unseen: 0, profile_url: settingsOf(u.id).public_profile ? `https://souldew.app/u/${u.handle}` : null });
+  const meOf = (u) => ({ settings: settingsOf(u.id), discord_linked: true, posting: hub.posting, new_account_until: null, notices_unseen: 0, profile_url: settingsOf(u.id).public_profile ? `https://souldew.app/u/${u.handle}` : null });
   const tplView = (t, u, card) => ({ ...t, author: t.authorId ? card(fake.users.get(t.authorId)) : null, mine: t.owner === u.id, saved_by_me: false });
 
   fake.extra = async ({ req, res, path, q, body, u, json, err, card }) => {

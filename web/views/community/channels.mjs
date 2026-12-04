@@ -199,6 +199,7 @@ function Room({ channel, thread = null, threadTitle = '', bridge, posting, me, o
   };
   const blockLine = {
     discord: html`<span>${t('hub.chn.needDiscord', 'Posting here needs your Discord account linked – reading doesn’t.')}</span><button type="button" class="btn small" onClick=${() => navigate('settings', settingsLink('account'))}><${Icon} name="discord" size=${12} />${t('hub.chn.linkDiscord', 'Link Discord')}</button>`,
+    banned: html`<span>${t('hub.chn.banned', 'Your Discord account is banned from the souldew Discord server, so you can’t post until the ban is lifted. Reading still works.')}</span>`,
     muted: html`<span>${posting?.until ? t('hub.chn.mutedUntil', 'A moderator paused your writing until {when}. Reading still works.', { when: new Date(posting.until).toLocaleString() }) : t('hub.chn.muted', 'A moderator paused your writing for a while. Reading still works.')}</span>`,
     bridge: html`<span>${t('hub.chn.bridgeRo', 'Read-only while the link to Discord is down.')}</span>`,
     setup: html`<span>${t('hub.err.setup', 'Set up the community first – it takes a few seconds.')}</span>`,
@@ -272,7 +273,7 @@ function Forum({ channel, bridge, posting, me, thread, go }) {
         <label class="field"><span>${t('hub.chn.postBody', 'Your question')}</span><textarea rows="3" maxlength="1000" value=${body} onInput=${(e) => setBody(e.target.value)}></textarea></label>
         <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" onClick=${() => setNewPost(false)}>${t('common.cancel', 'Cancel')}</button>
           <button type="submit" class="btn primary" disabled=${!title.trim() || !body.trim() || busy}>${t('hub.chn.postIt', 'Post')}</button></div></form>`}
-      ${block && html`<div class="hb-blocked small">${block === 'discord' ? t('hub.chn.needDiscord', 'Posting here needs your Discord account linked – reading doesn’t.') : block === 'bridge' ? t('hub.chn.bridgeRo', 'Read-only while the link to Discord is down.') : t('hub.chn.muted', 'A moderator paused your writing for a while. Reading still works.')}</div>`}
+      ${block && html`<div class="hb-blocked small">${block === 'discord' ? t('hub.chn.needDiscord', 'Posting here needs your Discord account linked – reading doesn’t.') : block === 'bridge' ? t('hub.chn.bridgeRo', 'Read-only while the link to Discord is down.') : block === 'banned' ? t('hub.chn.banned', 'Your Discord account is banned from the souldew Discord server, so you can’t post until the ban is lifted. Reading still works.') : t('hub.chn.muted', 'A moderator paused your writing for a while. Reading still works.')}</div>`}
       ${res.loading && !res.data ? html`<${HubState} />` : res.error && !res.data ? html`<${HubState} kind="error" error=${res.error} onRetry=${res.reload} />`
         : !(res.data?.threads || []).length ? html`<${Empty} icon="help" title=${t('hub.chn.noPosts', 'No posts yet')} text=${t('hub.chn.noPostsText', 'Questions asked here reach the helpers on the souldew Discord too.')} />`
           : html`<div class="hb-thread-list">${res.data.threads.map((th) => html`<button type="button" class="hb-thread" key=${th.id} onClick=${() => go('channels', { ch: channel.key, thread: th.id })}>

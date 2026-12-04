@@ -23,7 +23,9 @@
     blocks – text, ASCII art, a picture or a GIF – edited right on the profile; Report, Mute and Block on someone
     else's.
   Everything is off until you switch it on. Moderation: a word filter for everything, an automatic check of messages,
-  comments, lobby and template texts, reports, and the Discord moderators decide. What is stored and why:
+  comments, lobby and template texts that only holds them back, reports, and in the hub the moderators decide; a ban or
+  timeout on the souldew Discord server pauses your posting in the hub too, with its own note in the channels. What
+  is stored and why:
   [privacy policy, section 3.9](https://souldew.app/privacy.html#hub) and the
   [hub rules](https://souldew.app/hub-rules.html).
   Safety for younger players: before a 13- to 15-year-old joins a lobby, a short note says what to keep in mind

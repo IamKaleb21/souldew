@@ -201,7 +201,8 @@ leaderboard): under Art. 8 GDPR a consent under 16 needs the parents (Germany ke
 | Weekly challenge progress: badges, deaths (with the Discord id, to the bot's leaderboard) | while a challenge run is going, only with the chronicle on (16+) and a linked Discord account | in the bot's leaderboard for the week |
 | Mutes | when you mute someone | until you unmute / the account |
 | Held / hidden items with the classifier verdict | when the filter or the classifier holds a text, or reports hide it | until a moderator decides – nothing is removed by time |
-| Moderation actions (held/removed/restored/hidden/timeout) with reason (statement of reasons), moderator as keyed hash; for reporters the outcome of their report (upheld/rejected) | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
+| Moderation actions (held/removed/restored/hidden/timeout) with reason (statement of reasons), moderator as keyed hash (`discord` / `auto` for a ban or timeout on the Discord server); for reporters the outcome of their report (upheld/rejected) | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
+| Discord bans and timeouts (from the bot's gateway): the banned member's Discord id; a linked account's timeout end and whether the gateway set it automatically | when the gateway sees a ban, unban or timeout on the souldew Discord server | a ban until it is lifted; a timeout until it ends (the notice: as moderation actions) |
 | Reports: the item and, for messages, the 5 messages before it | when someone reports | 180 days after they are resolved |
 | DSA web notices: url or a description of where the content is, reason, explanation, optional name and email, receipt time, decision with reasons | when someone sends the form on hub-rules.html | 180 days |
 | Public web profile `souldew.app/u/<handle>` | only `16_plus`, only when switched on (default off) | shown while on |
@@ -219,8 +220,30 @@ lines (also by other people) – no account id, name or IP. The answer is strict
 decide on held items. Anthropic is our processor; by its own account it doesn't store API content by default and
 doesn't train on it; content its automated safety systems flag can be kept for up to 2 years. The transfer to the USA
 rests on the EU standard contractual clauses (with a transfer impact assessment). No key, a timeout or an error → nothing
-is decided by the model: new accounts' texts are held, older accounts' texts shown and checked again later. The souldew
-Discord bot's gateway uses the same check at Anthropic for the first messages of new Discord members (the text only).
+is decided by the model: new accounts' texts are held, older accounts' texts shown and checked again later. In the hub
+the model never removes anything and nobody is timed out or banned by it – moderators decide on what it holds.
+
+### Automatic protection on the Discord server
+
+The souldew Discord bot's gateway acts on its own on messages written **on Discord** (never on webhook messages, so
+never on what is posted from the app) – without a person deciding first:
+
+| Trigger | Action |
+|---|---|
+| Known scam pattern | message deleted, **1-hour timeout** |
+| Spam wave: the same message in 3+ channels within 60 s, or 6 messages within 10 s | messages deleted, **10-minute timeout** |
+| Link from a new Discord account (younger than 7 days or joined less than an hour ago) | message deleted, a notice to the member, no timeout |
+| AI check (Claude Haiku 5.5 at Anthropic, the text only) of the first 5 messages of members who joined in the last 24 hours: spam, scam, harassment or sexual with confidence ≥ 0.9 | message deleted; scam: **1-hour timeout** too |
+
+After a scam or spam action the member's further messages in the next 30 s are deleted too. Bans are never automatic (only moderators, also through the #mod-log Ban button). Every action is posted to the private
+#mod-log with Remove timeout / Ban / Reviewed buttons – a moderator can lift a timeout there, but there is no forced
+review of each one. A message the gateway acted on is not relayed to the app; earlier messages of a spam wave that were
+relayed are deleted from the app's copy with the Discord delete. **Effect in the hub:** the gateway reports bans,
+unbans and timeouts (`POST /internal/hub/member-event`, its own timeouts with `auto: true`): a timeout pauses the linked
+account's posting in the hub until it ends (`403 hub_muted`); while banned the account can't post in the hub at all
+(`403 discord_banned` – messages, comments, lobbies, shared templates, pinboard, reactions), its Discord messages are
+hidden and it doesn't appear community-wide; the unban restores it. The linked account gets a notice each time (an
+automatic timeout says so, `by: "automatic"`).
 Numbers and cost: the accounts repo's `docs/HUB-MODERATION.md` (OpenRouter is no longer used for anything in the hub;
 the bot's separate ticket assistant still uses it and never sees hub data).
 

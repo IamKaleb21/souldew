@@ -594,6 +594,8 @@
   "guide.start": "Primeros pasos",
   "guide.title": "Ayuda",
   "hp.label": "PS",
+  "hub.chn.banned": "Tu cuenta de Discord está baneada del servidor de Discord de souldew, así que no puedes publicar hasta que se levante el baneo. Puedes seguir leyendo.",
+  "hub.err.banned": "Tu cuenta de Discord está baneada del servidor de Discord de souldew, así que no puedes publicar en la comunidad hasta que se levante el baneo. Para recurrir: support@souldew.app.",
   "inbox.assign": "Asignar",
   "inbox.caughtAt": "Capturado en {where}",
   "inbox.causeFainted": "debilitado",

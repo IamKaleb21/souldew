@@ -277,6 +277,29 @@ test('moderation answers keep what the page needs: who decided, the appeal link,
   await a.post('/api/account/logout');
 });
 
+test('lobbies: the service’s camelCase discordMirror reaches the page as discord_mirror (S10); a Discord ban comes through as its code', async () => {
+  const a = await app();
+  await a.signIn(robin);
+  hub.setup(robin);
+  const base = { source: 'app', host: null, host_name: 'Kim', title: 'Crystal tonight', game: 'Crystal', game_id: 'pokemon-crystal', mode: 'soullink', seats: 2, taken: 1, langs: ['en'], state: 'open', at: '2026-12-04T12:00:00Z' };
+  hub.lobbies.set('l_young', { ...base, id: 'l_young', discordMirror: false });
+  hub.lobbies.set('l_big', { ...base, id: 'l_big', discordMirror: true });
+  hub.lobbies.set('l_old', { ...base, id: 'l_old' });
+  assert.equal((await a.get('/api/account/hub/lobbies/l_young')).body.lobby.discord_mirror, false, 'a 13–15 host’s lobby: not on Discord');
+  assert.equal((await a.get('/api/account/hub/lobbies/l_big')).body.lobby.discord_mirror, true);
+  assert.equal((await a.get('/api/account/hub/lobbies/l_old')).body.lobby.discord_mirror, null, 'a service that doesn’t say: nothing is claimed');
+  assert.equal('discordMirror' in (await a.get('/api/account/hub/lobbies/l_big')).body.lobby, false, 'only the page’s own name');
+  // banned on the souldew Discord server: the posting state and the write error keep their code for the page's text
+  hub.posting = { code: 'discord_banned' };
+  assert.deepEqual((await a.get('/api/account/hub/me')).body.posting, { code: 'discord_banned', until: null });
+  hub.posting = null;
+  hub.fail.set('POST /v1/hub/lobbies', { status: 403, code: 'discord_banned' });
+  const r = await quiet(() => a.post('/api/account/hub/lobbies', { title: 'Tonight', game: 'Emerald', mode: 'soullink', seats: 2, langs: ['en'], tz_offset: 60, style: 'chill' }));
+  assert.equal(r.status, 403);
+  assert.equal(r.body.vars.code, 'discord_banned');
+  await a.post('/api/account/logout');
+});
+
 test('the public profile link: souldew.app, the accounts Worker, or the service this app talks to – nothing else', async () => {
   const { cleanHubMe } = await import('../server/lib/accounts/hub-clean.mjs');
   const url = (u, service = 'https://accounts.souldew.app') => cleanHubMe({ profile_url: u }, service).profile_url;

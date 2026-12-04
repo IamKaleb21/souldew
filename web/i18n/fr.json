@@ -594,6 +594,8 @@
   "guide.start": "Premiers pas",
   "guide.title": "Aide",
   "hp.label": "PV",
+  "hub.chn.banned": "Ton compte Discord est banni du serveur Discord de souldew : tu ne peux rien publier tant que le bannissement n’est pas levé. Tu peux toujours lire.",
+  "hub.err.banned": "Ton compte Discord est banni du serveur Discord de souldew : tu ne peux rien publier dans la communauté tant que le bannissement n’est pas levé. Pour contester : support@souldew.app.",
   "inbox.assign": "Attribuer",
   "inbox.caughtAt": "Capturé : {where}",
   "inbox.causeFainted": "K.O.",

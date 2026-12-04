@@ -57,6 +57,9 @@ test('who may write: lfg has no chat, a down bridge is read-only, then the serve
   assert.equal(writeBlock({ channel: { kind: 'chat' }, bridge: 'down' }), 'bridge');
   assert.equal(writeBlock({ channel: { kind: 'chat' }, posting: { code: 'hub_setup_required' } }), 'setup');
   assert.equal(writeBlock({ channel: { kind: 'chat' }, posting: { code: 'hub_muted' } }), 'muted');
+  // banned on the souldew Discord server (the ban applies in the hub): its own line, never "a moderator paused …"
+  assert.equal(writeBlock({ channel: { kind: 'chat' }, posting: { code: 'discord_banned' } }), 'banned');
+  assert.equal(writeBlock({ channel: { kind: 'forum' }, posting: { code: 'discord_banned' } }), 'banned');
   assert.equal(writeBlock({ channel: { kind: 'chat' }, posting: { code: 'discord_required' } }), 'discord');
   assert.equal(writeBlock({ channel: { kind: 'chat' }, posting: { ok: true } }), null);
 });
@@ -196,5 +199,27 @@ test('help outside souldew (S2): the report dialog’s offers are https links to
     const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
     for (const h of HELP_LINKS.slice(1)) assert.ok(html.includes(h.url), `${page} links ${h.url}`);
     assert.match(html, /116 111/, `${page} names Nummer gegen Kummer`);
+  }
+});
+
+test('a Discord ban reads as such in every language: the hub error and the channel line (403 discord_banned)', async () => {
+  const { registerHooks } = await import('node:module');
+  const ROOT = new URL('../', import.meta.url);
+  registerHooks({ resolve: (spec, ctx, next) => (spec === '/vendor/htm-preact.mjs' ? next(new URL('node_modules/htm/preact/standalone.module.js', ROOT).href, ctx) : next(spec, ctx)) });
+  const { hubErrorText, hubTrouble } = await import('../web/lib/hubapi.mjs');
+  const e = { status: 403, code: 'acct', vars: { code: 'discord_banned' } };
+  assert.match(hubErrorText(e), /banned from the souldew Discord server/);
+  assert.match(hubErrorText(e), /support@souldew\.app/);
+  assert.doesNotMatch(hubErrorText(e), /try again|moderator paused/i, 'a ban has no end – no countdown');
+  assert.equal(hubTrouble(e), 'error', 'the view stays usable (reading works)');
+  const src = readFileSync(new URL('../web/views/community/channels.mjs', import.meta.url), 'utf8');
+  assert.equal((src.match(/t\('hub\.chn\.banned'/g) || []).length, 2, 'chat room and forum both show it');
+  for (const lang of ['en', 'de', 'fr', 'es', 'it']) {
+    const dict = JSON.parse(readFileSync(new URL(`../web/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    for (const key of ['hub.err.banned', 'hub.chn.banned']) {
+      assert.ok(dict[key] && /souldew/.test(dict[key]), `${lang} ${key}`);
+      assert.ok(!/\{n\}|\{when\}/.test(dict[key]), `${lang} ${key}: no time in a ban`);
+    }
+    assert.match(dict['hub.err.banned'], /support@souldew\.app/, lang);
   }
 });

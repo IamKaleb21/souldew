@@ -874,10 +874,11 @@
 .pin-cell.pin-wide { grid-column: 1 / -1; }
 .pin-block { position: relative; padding: 16px 18px; min-width: 0; display: grid; gap: 10px; }
 .pin-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; }
-.pin-ascii { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.25; white-space: pre; overflow-x: auto; color: var(--ink);
+.pin-ascii { margin: 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.35; white-space: pre; overflow-x: auto; color: var(--ink);
   background: var(--sk-well, #15141a); border: 1px solid var(--sk-line, #0d0c10); border-radius: var(--r-m); padding: 12px 14px; tab-size: 4; }
 .pin-figure { margin: 0; display: grid; gap: 8px; }
-.pin-img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: contain; border-radius: var(--r-m); background: var(--sk-well, #15141a); }
+.pin-img { display: block; max-width: 100%; height: auto; max-height: 420px; object-fit: contain; border-radius: var(--r-m); }
+.pin-img.pixel { image-rendering: pixelated; }
 .pin-figure figcaption { overflow-wrap: anywhere; }
 .pin-foot { display: flex; justify-content: flex-end; margin: -4px -6px -8px 0; }
 .pin-gone { border-style: dashed; }

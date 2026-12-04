@@ -81,9 +81,12 @@ function PinBlock({ pin, own, onReport }) {
         : t('pin.removed', 'Removed by a moderator. Only you see this note – the reason is in the Community under “Notices from the mod team”.')}</p></div>`;
   }
   const src = pin.media ? mediaSrc(pin.media.id) : null;
+  // small pictures (pixel art, GIFs) at up to twice their size with crisp pixels – never blown up to the whole block
+  const small = pin.media && pin.media.width < 240;
+  const shown = pin.media ? Math.round(small ? pin.media.width * 2 : pin.media.width) : 0;
   const body = pin.kind === 'ascii' ? html`<pre class="pin-ascii" aria-label=${t('pin.kAscii', 'ASCII art')}>${pin.text}</pre>`
     : pin.kind === 'text' ? html`<p class="pin-text">${pin.text}</p>`
-      : html`<figure class="pin-figure">${src && html`<img class="pin-img" src=${src} width=${pin.media.width} height=${pin.media.height} loading="lazy" decoding="async" alt=${pin.text || kindLabel(pin.kind)} />`}
+      : html`<figure class="pin-figure">${src && html`<img class=${`pin-img ${small ? 'pixel' : ''}`} style=${{ width: `${shown}px` }} src=${src} width=${pin.media.width} height=${pin.media.height} loading="lazy" decoding="async" alt=${pin.text || kindLabel(pin.kind)} />`}
         ${pin.text && html`<figcaption class="small muted">${pin.text}</figcaption>`}</figure>`;
   return html`<div class=${`panel pin-block pin-${pin.kind}`}>
     ${body}

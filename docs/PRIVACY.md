@@ -155,7 +155,7 @@ The iPhone app has no hub. The API: the accounts repo's `docs/HUB.md`; the rules
 
 You give an age band (`13_15` or `16_plus`, self-declared, not checked) and accept the community rules – both stored
 with the time. `under_13` is refused and nothing is stored. With `13_15` nothing can be public (public chronicle,
-public wall and the public web profile are refused).
+public wall, public pinboard and the public web profile are refused) and the pinboard takes no pictures.
 
 ### What the accounts service stores – only for what you use
 
@@ -164,6 +164,8 @@ public wall and the public web profile are refused).
 | Run chronicle: name, game, system, mode, result, times, badges, deaths, team, graveyard (dex, nickname, level, cause, place), rules, friend partners, challenge week | when a run ends, only while the chronicle is on (default off; friends or public) | until you delete the run or the account |
 | Trophy list (achievement ids) | only while the chronicle is on | replaced on each upload; with the account |
 | Comments, reactions | when you write / react | until deleted (by you, the wall's or run's owner, or a moderator) or the account |
+| Pinboard blocks: text, ASCII art, picture/GIF caption, order | when you add one (default visible to friends; only me / everyone from 16 with a profile visible to everyone) | until you delete the block or the account |
+| Pinboard pictures (PNG, JPEG, WebP, GIF ≤ 2 MB, ≤ 1024 px) in a private Cloudflare R2 bucket, rebuilt without EXIF/GPS, XMP, ICC, comments; size, type, SHA-256 | when you upload one (16+, accounts older than 7 days) | with the block; an upload never pinned: 1 hour; removed by a moderator: deleted at once, its SHA-256 kept 180 days so it can't be uploaded again |
 | Feed events (badges, "used your rules") | only while the feed is on (default off) | with the account |
 | Lobbies and members | when you open / join one | closed after the start day or 7 days; with the account |
 | Rule templates (own, saved copies), versions, start/finish/win counts | when you save or share one | until deleted; a shared one others saved stays in their copies as "a former trainer" |
@@ -193,15 +195,25 @@ only (`provider: { data_collection: "deny", zdr: true }`); default models `deeps
 texts `anthropic/claude-haiku-5.5`. The model only labels (`ok` / a reason); people decide on held items. Numbers and
 cost: the accounts repo's `docs/HUB-MODERATION.md`.
 
+### The pinboard: no automated check
+
+Pinboard texts and pictures are **not** sent to OpenRouter or any other AI service (no running API costs): texts pass
+the local word filter (and links, domains and mentions are refused), pictures only the server's own file check. A
+block someone reports three times is hidden and shown to the moderators in the souldew Discord's private #mod-log –
+a picture as a spoilered file attachment, which is removed from the log message as soon as a moderator decides.
+Pictures are served only by the accounts service to people allowed to see the block; the app loads them through its
+local server, never from another address.
+
 ### Deleting
 
-Every run, comment, message, lobby and template can be deleted on its own; messages you posted are deleted on Discord
+Every run, comment, message, lobby, template and pinboard block can be deleted on its own; messages you posted are deleted on Discord
 too. Deleting the account deletes all hub data as in the table (messages also on Discord); moderation records and
-reports stay 180 days under a keyed hash. The account's data export includes the hub data.
+reports stay 180 days under a keyed hash. The account's data export includes the hub data, the pinboard's pictures
+included (as base64).
 
 ### Switching it off
 
-In the hub's settings: chronicle, feed and live watching off (default), wall off/friends, public profile off. Off applies to
+In the hub's settings: chronicle, feed and live watching off (default), wall off/friends, pinboard only me/friends, public profile off. Off applies to
 what others see at once; delete runs or the account to remove what was stored.
 
 ## The Windows installer

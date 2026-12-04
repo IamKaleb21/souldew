@@ -4,6 +4,7 @@
 // CSP, and nothing in the page can turn a player's text into markup or a link.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -75,7 +76,7 @@ test('the page checks a file before it uploads it; ASCII art size counts columns
 test('no HTML sinks anywhere in the page code; the pinboard renders text nodes and a <pre>, never links', () => {
   const files = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (n === 'vendor') continue; if (statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(n)) files.push(p); } };
-  walk(new URL('../web', import.meta.url).pathname);
+  walk(fileURLToPath(new URL('../web', import.meta.url)));
   // the OBS overlay page's widget module (3.1) is part of overlay.html, a page of its own for the streaming software: it
   // shows run data only – never hub content – and builds its markup from strings escaped with escHtml, like the page
   const OVERLAY = /[\\/]web[\\/]overlay-modes\.mjs$/;

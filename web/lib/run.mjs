@@ -1304,15 +1304,21 @@ export function checks(doc, manifest, rd) {
     }
   }
   // Type lottery (shared/modes.mjs): a team member without the drawn type – its area is used up, but it may not be in
-  // the team
+  // the team. A note, not a rule break (amber): the catch itself was allowed. One line per player – several of them
+  // are counted in that line instead of a line each.
   if (rd?.types && modeOn(r, 'typeLottery', runMode(manifest))) {
     for (const slot of slots) {
       const type = lotteryType(ms, slot);
-      for (const x of offTypeTeam(ms, slot, (sp) => rd.types(sp, slot))) {
-        const vars = { area: an(x.area), name: speciesName(x.species), type: typeLabel(type), player: pn[slot].name };
-        out.push({ level: 'error', area: x.area, slot, text: solo ? t('check.offType', '{area}: {name} isn’t {type} – it may not be in the team (type lottery).', vars)
-          : t('check.offTypeOf', '{area}: {player}’s {name} isn’t {type} – it may not be in the team (type lottery).', vars) });
-      }
+      const off = offTypeTeam(ms, slot, (sp) => rd.types(sp, slot));
+      if (!off.length) continue;
+      const vars = { area: an(off[0].area), name: speciesName(off[0].species), type: typeLabel(type), player: pn[slot].name,
+        n: off.length, names: joinNames(off.map((x) => speciesName(x.species))) };
+      const text = off.length === 1
+        ? (solo ? t('check.offType', '{area}: {name} isn’t {type} – it may not be in the team (type lottery).', vars)
+          : t('check.offTypeOf', '{area}: {player}’s {name} isn’t {type} – it may not be in the team (type lottery).', vars))
+        : (solo ? t('check.offTypeMany', '{n} team members aren’t {type} – they may not be in the team (type lottery): {names}.', vars)
+          : t('check.offTypeManyOf', '{n} of {player}’s team members aren’t {type} – they may not be in the team (type lottery): {names}.', vars));
+      out.push({ level: 'warn', area: off.length === 1 ? off[0].area : undefined, areas: off.map((x) => x.area), slot, text });
     }
   }
   if (solo) out.push(...nuzlockeChecks(doc, manifest, r, capLevel));

@@ -4776,6 +4776,8 @@
   "overview.waiting": "En attente du jeu …",
   "check.offType": "{area} : {name} n’est pas de type {type} – il ne peut pas être dans l’équipe (loterie des types).",
   "check.offTypeOf": "{area} : {name} de {player} n’est pas de type {type} – il ne peut pas être dans l’équipe (loterie des types).",
+  "check.offTypeMany": "{n} membres de l’équipe ne sont pas de type {type} – ils ne peuvent pas être dans l’équipe (loterie des types) : {names}.",
+  "check.offTypeManyOf": "{n} membres de l’équipe de {player} ne sont pas de type {type} – ils ne peuvent pas être dans l’équipe (loterie des types) : {names}.",
   "end.reasonBomb": "la bombe a explosé",
   "end.reasonBoss": "mort subite contre un boss",
   "end.reasonRoulette": "l’élu de la roulette est tombé",

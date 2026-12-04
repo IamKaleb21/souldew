@@ -628,6 +628,8 @@
   "check.groupMissing": "{area}: not in the team of {names} yet – the whole group belongs in the team.",
   "check.nickname": "{name} has no nickname yet.",
   "check.offType": "{area}: {name} isn’t {type} – it may not be in the team (type lottery).",
+  "check.offTypeMany": "{n} team members aren’t {type} – they may not be in the team (type lottery): {names}.",
+  "check.offTypeManyOf": "{n} of {player}’s team members aren’t {type} – they may not be in the team (type lottery): {names}.",
   "check.offTypeOf": "{area}: {player}’s {name} isn’t {type} – it may not be in the team (type lottery).",
   "check.partnerMissing": "{area}: only in {name}’s team – the partner belongs in the team too.",
   "check.spentArea": "{area}: {name} is a second catch there – the area was already used.",

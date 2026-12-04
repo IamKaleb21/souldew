@@ -4776,6 +4776,8 @@
   "overview.waiting": "Warte auf das Spiel …",
   "check.offType": "{area}: {name} hat nicht den Typ {type} – es darf nicht ins Team (Typ-Lotterie).",
   "check.offTypeOf": "{area}: {name} von {player} hat nicht den Typ {type} – es darf nicht ins Team (Typ-Lotterie).",
+  "check.offTypeMany": "{n} Pokémon im Team haben nicht den Typ {type} – sie dürfen nicht ins Team (Typ-Lotterie): {names}.",
+  "check.offTypeManyOf": "{n} Pokémon im Team von {player} haben nicht den Typ {type} – sie dürfen nicht ins Team (Typ-Lotterie): {names}.",
   "end.reasonBomb": "die Bombe ist hochgegangen",
   "end.reasonBoss": "Boss-Sudden-Death",
   "end.reasonRoulette": "der Roulette-Treffer ist gefallen",

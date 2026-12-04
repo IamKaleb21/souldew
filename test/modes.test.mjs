@@ -344,7 +344,16 @@ test('type lottery: early types from grass and caves up to the first boss, fallb
   d.set('live:p1', { at: Date.now(), party: [] });
   const w = R.checks(d, PAIR, rd).filter((c) => c.area === 'r2' && /type lottery/.test(c.text));
   assert.equal(w.length, 1);
+  assert.equal(w[0].level, 'warn', 'amber, not red: the catch itself was allowed');
   assert.equal(status(d), null, 'no harsher penalty');
+  // several off-type team members: one line for the player, with the count – not a line each
+  for (const [i, sp] of [[3, 10], [4, 25], [5, 23]]) d.set(`enc:r${i}:p1`, { outcome: 'caught', species: sp, key: `k${i}`, at: i });
+  d.set('party:p1', ['r1', 'r2', 'r3', 'r4', 'r5']);
+  const many = R.checks(d, PAIR, rd).filter((c) => /type lottery/.test(c.text));
+  assert.equal(many.length, 1, 'one line');
+  assert.equal(many[0].level, 'warn');
+  assert.match(many[0].text, /^4 of Lou’s team members aren’t /);
+  assert.deepEqual(many[0].areas, ['r2', 'r3', 'r4', 'r5']);
 });
 
 // ---- Random link ----------------------------------------------------------------------------------------------------

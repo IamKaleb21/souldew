@@ -869,6 +869,12 @@ rules, so the sync needs nothing new (shared/modes.mjs explains the model in its
 - **Older apps:** a run with any of these modes travels as run pack @6, which 3.0 refuses with "update to 3.1.0".
   Mid-run the host can only switch a mode on once every player's app has said it knows the modes (`app:<slot>`).
 - **Stream:** six OBS widgets and the alerts follow the same document (docs/STREAMING.md, docs/STREAM_API.md).
+- **End to end** (`scripts/modes-e2e.mjs`): two souldew servers with scratch data folders, a SoulLink with Hardcore
+  Roulette, the Bomb and Random link, both games (Gen 3) in the fast player from one save state, each party filled to six
+  by an encrypted party write – live tracking links six pairs. Checked on both computers: the host's roulette and bomb
+  draws (signed, verified with the host key, a forged one refused), a faint (HP set to 0) answered by the host's Random
+  link draw, the bomb's carrier and the roulette's pick ending the run, the run-over notice and the board with the blame
+  account, "play on" in between. Never commit ROMs, states or the screenshots.
 
 ## 11. Licences and legal
 

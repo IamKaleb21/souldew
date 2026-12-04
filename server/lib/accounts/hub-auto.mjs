@@ -2,9 +2,13 @@
 // it on (Settings › Account › Community), and only for this computer's own player:
 //   - a run that ends (won, failed, given up) goes into the run chronicle (chronicle ≠ off) – once: client_key is a hash
 //     of the run and the account, so a repeat is a no-op on the service;
-//   - a new badge goes to the friends' feed (feed on);
-//   - while a run is open in the play view, a live snapshot every `every` seconds (live watch = friends), taken down when
-//     the run closes or the app quits;
+//   - a new badge goes to the friends' feed (feed on) and to the community's Right now (runs shared with everyone);
+//   - a death of note (a Pokémon of level 20 or more) of an open run goes to the community's Right now (runs shared
+//     with everyone – the service checks that again);
+//   - a run for the weekly challenge reports its badges and deaths while it is going (chronicle ≠ off; the service
+//     only passes it on with a linked Discord account);
+//   - while a run is open in the play view, a live snapshot every `every` seconds (live watch = friends or everyone),
+//     taken down when the run closes or the app quits;
 //   - the unlocked trophy ids, for the trophy comparison on profiles (chronicle ≠ off).
 // Never a file name, a path, a ROM name, a room key or a partner's account: names go through withoutFileNames, the
 // rest are numbers, species and the rule values. Runs and badges from before the hub was switched on are not posted –
@@ -14,13 +18,15 @@ import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { writeFileAtomic } from '../fsutil.mjs';
 import { hubPath } from './hub.mjs';
-import { hubReady, runBody, badgeBody, liveBody, trophiesBody } from './hub-clean.mjs';
+import { hubReady, runBody, badgeBody, eventBody, liveBody, trophiesBody } from './hub-clean.mjs';
 import { templateFromRules } from '../../../shared/ruletemplates.mjs';
 import { withoutFileNames, shortGameName, cleanText } from '../../../shared/social.mjs';
 
 const RESULT = { won: 'won', failed: 'failed', ended: 'abandoned' };
 const BADGE_FRESH = 24 * 3600000; // a badge older than this when first noticed isn't news any more
 const BADGES_PER_TICK = 3;
+const DEATH_LEVEL = 20; // a death "of note" for the community: a Pokémon that had grown with the run
+const DEATHS_PER_TICK = 2;
 const TROPHIES_EVERY = 10 * 60000;
 const LIVE_EVERY = 20; // s – the service says how often it wants them (`every`)
 const LIVE_IDLE = 3 * 60000; // no report from the play view for this long: the run isn't open any more
@@ -159,6 +165,7 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
       }
       if (!hubReady(me)) return;
       const set = me.settings;
+      const shareBadges = set.feed || set.chronicle === 'public';
       const s = load();
       const mine = (s.accounts[acc] ||= { runs: {}, baseAt: null, trophies: null, trophiesAt: 0 });
       const list = digests().filter((d) => !d.archived && d.id);
@@ -171,12 +178,14 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
         if (!rec) {
           // first seen: a run already there before the hub (or ended before it) is history, not news
           const old = first || (d.createdAt && d.createdAt < mine.baseAt) || (d.status?.at && d.status.at < mine.baseAt);
-          rec = mine.runs[d.id] = { badges: old ? d.badges : 0, ended: old && !!d.status };
+          rec = mine.runs[d.id] = { badges: old ? d.badges : 0, ended: old && !!d.status, deathAt: old ? now() : mine.baseAt };
           changed = true;
         }
+        rec.deathAt ??= now(); // a run noted before deaths were posted: from now on
+        let deathsLeft = DEATHS_PER_TICK;
         // new badges → the feed (only while it is on; badges earned while it's off aren't posted later)
         if (d.badges > rec.badges) {
-          for (let n = rec.badges + 1; n <= d.badges && set.feed && badgesLeft > 0; n++) {
+          for (let n = rec.badges + 1; n <= d.badges && shareBadges && badgesLeft > 0; n++) {
             const at = d.badgeAt?.[n];
             if (at && now() - at > BADGE_FRESH) continue;
             badgesLeft--;
@@ -186,8 +195,51 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
               if (e?.code === 'acctOffline' || e?.status >= 500 || e?.status === 429) { badgesLeft = 0; break; }
             }
           }
-          if (badgesLeft > 0 || !set.feed) rec.badges = d.badges;
+          if (badgesLeft > 0 || !shareBadges) rec.badges = d.badges;
           changed = true;
+        }
+        // deaths of note of an open run → Right now (runs shared with everyone; the rest is never sent)
+        if (!d.status) {
+          const fresh = d.catches.filter((c) => c.dead && c.diedAt && c.diedAt > rec.deathAt && now() - c.diedAt < BADGE_FRESH).sort((a, b) => a.diedAt - b.diedAt);
+          if (fresh.length) {
+            let upTo = rec.deathAt;
+            for (const c of fresh) {
+              const level = c.deathLevel ?? c.level;
+              if (set.chronicle === 'public' && level >= DEATH_LEVEL) {
+                if (deathsLeft <= 0) break;
+                deathsLeft--;
+                try {
+                  const k = c.killer;
+                  const cause = k?.species ? cleanText(`${k.level ? `Lv. ${k.level} ` : ''}${speciesName(k.species) || ''}`, 40) : '';
+                  await call(hubPath('/events'), { method: 'POST', json: eventBody({
+                    kind: 'death', game: gameOf(d.gameId).title, game_id: d.gameId || undefined, run_name: d.name, dex: c.species, nick: c.nickname || undefined,
+                    level, where: c.areaName || undefined, cause: cause || undefined,
+                  }) });
+                } catch (e) {
+                  if (e?.code === 'acctOffline' || e?.status >= 500 || e?.status === 429) break;
+                }
+              }
+              upTo = c.diedAt;
+            }
+            if (upTo !== rec.deathAt) {
+              rec.deathAt = upTo;
+              changed = true;
+            }
+          }
+        }
+        // a weekly-challenge run that is going → its badges and deaths on the challenge's leaderboard
+        const week = s.runMeta[d.id]?.challengeWeek;
+        if (week && !d.status && set.chronicle !== 'off') {
+          const sig = `${week}:${d.badges}:${d.deaths.length}`;
+          if (rec.progress !== sig && rec.progress !== 'done') {
+            try {
+              const r = await call(hubPath('/challenge/progress'), { method: 'PUT', json: { week, badges: Math.min(16, d.badges), deaths: Math.min(999, d.deaths.length) } });
+              rec.progress = r?.final || r?.reason === 'week_over' ? 'done' : sig;
+            } catch (e) {
+              if (!(e?.code === 'acctOffline' || e?.status >= 500 || e?.status === 429)) rec.progress = 'done'; // past week, chronicle off …: final
+            }
+            changed = true;
+          }
         }
         // the run ended → the chronicle
         if (d.status && RESULT[d.status.state] && !rec.ended) {
@@ -267,7 +319,7 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
   async function liveBeat() {
     liveTimer = null;
     const me = hubMe.peek();
-    const want = signedIn() && open && now() - open.at < LIVE_IDLE && hubReady(me) && me.settings.live_watch === 'friends';
+    const want = signedIn() && open && now() - open.at < LIVE_IDLE && hubReady(me) && me.settings.live_watch !== 'off';
     if (!want) {
       await takeDown();
       return;
@@ -317,8 +369,9 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
   /** The hub settings changed (Settings): live watching switched on or off takes effect right away. */
   function settingsChanged(me) {
     if (!open) return;
-    if (me?.settings?.live_watch === 'friends' && !liveUp) schedule(0);
-    else if (me?.settings?.live_watch !== 'friends' && liveUp) {
+    const on = me?.settings?.live_watch === 'friends' || me?.settings?.live_watch === 'public';
+    if (on && !liveUp) schedule(0);
+    else if (!on && liveUp) {
       clearTimer(liveTimer);
       liveTimer = null;
       takeDown();

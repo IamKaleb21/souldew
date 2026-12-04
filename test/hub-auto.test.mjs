@@ -198,3 +198,42 @@ test('team, graveyard, board and play time from a run', () => {
   assert.equal(playMinutesOf({}, 'p1'), 0);
   assert.deepEqual(boardOf(entries, ['p1'], 'p1'), [{ area: 'Route 101', mons: [258], state: 'alive' }, { area: 'route-102', mons: [261], state: 'dead' }]);
 });
+
+test('1b: runs shared with everyone send badges and deaths of note to Right now; a challenge run reports its progress', async () => {
+  const list = [digest()];
+  const s = setup({ settings: { chronicle: 'public', feed: false }, list: () => list });
+  await s.auto.tick();
+  s.auto.noteRun('a1b2c3d4', { challengeWeek: '2026-W49' });
+  s.tick(60000);
+  const died = (o) => ({ area: 'route-102', areaName: 'Route 102', species: 261, nickname: 'Pooch', dead: true, diedAt: NOW + 30000, killer: { species: 95, level: 34 }, ...o });
+  list[0] = digest({
+    badges: 1, badgeAt: { 1: NOW + 10000 }, deaths: [{ area: 'route-102' }, { area: 'route-103' }],
+    catches: [died({ level: 31, deathLevel: 31 }), died({ area: 'route-103', areaName: 'Route 103', species: 263, nickname: 'Zig', level: 5, deathLevel: 5, diedAt: NOW + 40000 })],
+  });
+  await s.auto.tick();
+  const events = s.calls.filter((c) => c.path === '/v1/hub/events').map((c) => c.json);
+  assert.deepEqual(events.map((e) => e.kind), ['badge', 'death'], 'the badge (chronicle public, feed off) and only the death of level 20+');
+  assert.deepEqual(events[1], { kind: 'death', game: 'Emerald', run_name: 'Robin & Kim', game_id: 'pokemon-emerald', dex: 261, nick: 'Pooch', level: 31, where: 'Route 102', cause: 'Lv. 34 Onix' });
+  const prog = s.calls.filter((c) => c.path === '/v1/hub/challenge/progress');
+  assert.deepEqual(prog.map((c) => c.json), [{ week: '2026-W49', badges: 1, deaths: 2 }]);
+  await s.auto.tick();
+  assert.equal(s.calls.filter((c) => c.path === '/v1/hub/events').length, 2, 'each death once');
+  assert.equal(s.calls.filter((c) => c.path === '/v1/hub/challenge/progress').length, 1, 'progress only when it changed');
+  list[0] = { ...list[0], badges: 2, badgeAt: { 1: NOW + 10000, 2: NOW + 50000 } };
+  await s.auto.tick();
+  assert.deepEqual(s.calls.filter((c) => c.path === '/v1/hub/challenge/progress').at(-1).json, { week: '2026-W49', badges: 2, deaths: 2 });
+});
+
+test('1b: a friends-only chronicle sends no deaths; live watching for everyone uploads like friends', async () => {
+  const list = [digest()];
+  const s = setup({ settings: { chronicle: 'friends', live_watch: 'public' }, list: () => list });
+  await s.auto.tick();
+  s.tick(60000);
+  list[0] = digest({ deaths: [{ area: 'route-102' }], catches: [{ area: 'route-102', areaName: 'Route 102', species: 261, level: 40, deathLevel: 40, dead: true, diedAt: NOW + 30000 }] });
+  await s.auto.tick();
+  assert.equal(s.calls.filter((c) => c.path === '/v1/hub/events').length, 0);
+  s.auto.report({ id: 'a1b2c3d4', slot: 'p1' }, 'Route 102');
+  await settle();
+  await s.timers.at(-1)?.fn();
+  assert.ok(s.calls.some((c) => c.path === '/v1/hub/live' && c.method === 'PUT'), 'public live watching uploads');
+});

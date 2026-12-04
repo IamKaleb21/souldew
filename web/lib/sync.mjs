@@ -1054,7 +1054,7 @@ export class SyncLink {
     if (this.stopped) return;
     this.stopScreenShare(true);
     const s = {
-      src: source, mode: null, modes: {}, stream: null, streamPeers: new Set(), limited: new Set(), noStream: false,
+      src: source, mode: null, modes: {}, modesSig: '{}', stream: null, streamPeers: new Set(), limited: new Set(), noStream: false,
       noStreamFrom: new Set(), imageSlots: [], idleSince: 0, frameTimer: null, frameBusy: false,
       busy: false, lastState: 0, lastFrame: 0, lastHash: 0, q: { maxW: SCREEN.widths[1], quality: 0.5, type: 'image/jpeg' },
     };

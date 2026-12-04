@@ -71,6 +71,12 @@
 - **Spanish: a run is a “partida” everywhere** – the app said “run” in many places. Where a text also speaks of a save
   file, it now says “archivo de guardado” or “partida guardada”, so the two don't get mixed up.
 
+### Windows code signing
+
+- We're still waiting for the final issue of our Windows code-signing certificate. Until it arrives, Windows
+  SmartScreen may show "Windows protected your PC" for the installer – choose "More info" › "Run anyway". The
+  update itself is the same file as on GitHub; a signed build follows as soon as the certificate is issued.
+
 ### Known issues
 
 - Boss sudden death was played through in Emerald (a real gym battle against Roxanne). In Red, Blue, Crystal, FireRed

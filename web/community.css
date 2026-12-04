@@ -352,6 +352,15 @@
 .hb-rules-short li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; align-items: start; }
 .hb-rules-short .hb-ico { color: var(--warn); margin-top: 3px; }
 .hb-rules-link { justify-self: start; }
+/* the report dialog's line about help outside souldew */
+.hb-help { margin: 0; line-height: 1.6; }
+.hb-help .hb-more { font-size: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: normal; }
+.hb-help .hb-more:hover { color: var(--ink); }
+/* a lobby, before a 13- to 15-year-old joins: strangers, personal info, Report, Discord */
+.hb-young { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--edge)); background: var(--shell-2); }
+.hb-young .hb-rules-short { font-size: 13px; gap: 8px; }
+.hb-young .hb-rules-short li { grid-template-columns: 14px minmax(0, 1fr); gap: 10px; }
+.hb-young .hb-rules-short .hb-ico, .hb-young .hb-rules-short svg { margin-top: 2px; color: var(--warn); }
 .hb-agree { display: flex; gap: 10px; align-items: center; font-size: 14.5px; cursor: pointer; }
 
 /* notices */

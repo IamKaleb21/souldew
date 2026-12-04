@@ -32,7 +32,8 @@ const OLD_SETTINGS = [
 ];
 
 // Every label, hint and message of the old page (its t() keys) – still shown somewhere in Settings. (2.8.3's page: the
-// shortcuts became rows of their own – the texts about keys taken by a shortcut went with it – and "playing now".)
+// shortcuts became rows of their own – the texts about keys taken by a shortcut went with it – and "playing now"; 3.2:
+// the daily usage count left the "playing now" hint for its own opt-in switch, set.presenceHint2 → set.presenceHint3.)
 const OLD_KEYS = `common.cancel common.copied common.copy common.remove common.save ctl.custom ctl.customHint ctl.layoutGuess
 ctl.layoutSystem ctl.presetArrows ctl.presets ctl.press ctl.swap ctl.touch ctl.unbindable keys.button keys.key
  lib.reveal nav.settings pad.auto pad.autoHint pad.autoNone pad.button pad.connectFirst pad.generic pad.layouts pad.missing
@@ -49,7 +50,7 @@ set.soundsAll set.speedGuard set.speedGuardFull set.speedGuardHint set.system se
 set.wholePixels set.wholePixelsHint theme.classic theme.classicHint theme.contrast theme.contrastHint theme.deutan theme.deutanHint theme.tritan
 theme.tritanHint upd.restart
 ctl.alsoKey ctl.hotkeyUnbindable ctl.keepKey ctl.menu ctl.noKey ctl.none ctl.pressFor ctl.refusedNow ctl.resetBar ctl.sneakHint ctl.system
-ctl.tookOver2 ctl.undo guide.shortcuts pad.home pad.navHintHome pad.pressFor pad.sneak set.controlsText2 set.presence set.presenceHint2 set.presenceMore`.split(/\s+/);
+ctl.tookOver2 ctl.undo guide.shortcuts pad.home pad.navHintHome pad.pressFor pad.sneak set.controlsText2 set.presence set.presenceHint3 set.presenceMore`.split(/\s+/);
 
 test('every setting of the old page still has its entry, is rendered in its tab and still saves the same thing', () => {
   for (const [id, code] of OLD_SETTINGS) {

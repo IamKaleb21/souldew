@@ -1,14 +1,25 @@
 // Community – setting up once (docs/HUB.md §0/§1): how old you are (13–15, 16 or older; under 13 the community isn't
-// for you yet – said kindly, nothing stored), the community rules (accepted with a tick, the full page one click away),
+// for you yet – said kindly, nothing stored at the service; this computer only remembers the time of that answer for
+// 24 hours, so the question doesn't simply come back with another answer – lib/hubview.mjs under13Until), the community
+// rules (accepted with a tick, the full page one click away; a newer version of the terms asks again – DSA Art. 14(2)),
 // and – for writing in the channels – linking Discord. Reading never needs Discord.
 import { html, useState } from '/vendor/htm-preact.mjs';
 import { useApp, openExternal } from '../../lib/ui.mjs';
 import { Icon } from '../../lib/icons.mjs';
-import { t } from '../../lib/i18n.mjs';
+import { t, currentLang } from '../../lib/i18n.mjs';
 import { settingsLink } from '../../lib/settingsindex.mjs';
 import { hub, hubCode, hubErrorText } from '../../lib/hubapi.mjs';
-import { setupStep, rulesUrl, termsUrl } from '../../lib/hubview.mjs';
+import { setupStep, rulesUrl, termsUrl, under13Until, lockUnder13 } from '../../lib/hubview.mjs';
 import { HubIcon } from './parts.mjs';
+
+/** "tomorrow, 14:05" – when the age question comes back after "Under 13". */
+function untilText(ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString(currentLang(), { hour: '2-digit', minute: '2-digit' });
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return d.toDateString() === tomorrow.toDateString() ? t('hub.ob.tomorrowAt', 'tomorrow, {time}', { time }) : time;
+}
 
 function Steps({ at }) {
   const steps = [['age', t('hub.ob.stepAge', 'Your age')], ['rules', t('hub.ob.stepRules', 'Community rules')], ['discord', t('hub.ob.stepDiscord', 'Discord')]];
@@ -20,7 +31,8 @@ function Steps({ at }) {
 export function Onboarding({ me, onDone }) {
   const { navigate } = useApp();
   const [step, setStep] = useState(() => setupStep(me?.settings) || 'discord');
-  const [refused, setRefused] = useState(false);
+  // "Under 13" picked on this computer within the last 24 hours: the friendly page, not the question (S13)
+  const [refused, setRefused] = useState(() => (setupStep(me?.settings) === 'age' ? under13Until() : null) != null);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -34,7 +46,12 @@ export function Onboarding({ me, onDone }) {
       setState(next);
       return next;
     } catch (e) {
-      if (hubCode(e) === 'age_refused') { setRefused(true); return null; }
+      if (hubCode(e) === 'age_refused') { lockUnder13(); setRefused(true); return null; }
+      // the terms changed between showing and accepting them: fetch the new version, say so, keep the tick off
+      if (hubCode(e) === 'terms_outdated') {
+        setAgree(false);
+        hub('GET', '/me').then((fresh) => { if (fresh) setState(fresh); }).catch(() => {});
+      }
       setErr(hubErrorText(e));
       return null;
     } finally {
@@ -45,6 +62,7 @@ export function Onboarding({ me, onDone }) {
     if (band === 'under_13') {
       // nothing is stored (the service answers age_refused); the page says it kindly either way
       await put({ age_band: 'under_13' }).catch(() => {});
+      lockUnder13();
       setRefused(true);
       return;
     }
@@ -60,10 +78,12 @@ export function Onboarding({ me, onDone }) {
   };
 
   if (refused) {
+    const until = under13Until();
     return html`<div class="panel hb-onboard hb-refused" role="status">
       <div class="hb-ob-art" aria-hidden="true"><${HubIcon} name="heart" size=${40} /></div>
       <div class="stack"><h2>${t('hub.ob.youngTitle', 'The community is for trainers 13 and up')}</h2>
         <p class="muted hb-lede">${t('hub.ob.youngText', 'Chats and lobbies with strangers aren’t for under-13s yet. Everything else in souldew is yours – your runs, SoulLinks with friends you know, your library and your trophies.')}</p>
+        ${until && html`<p class="small muted">${t('hub.ob.youngLock', 'Picked this by mistake? The age question is back on this computer from {time}.', { time: untilText(until) })}</p>`}
         <div class="row"><button type="button" class="btn primary" data-pad-first onClick=${() => navigate('library')}>${t('hub.ob.toLibrary', 'Back to my library')}</button></div></div>
     </div>`;
   }

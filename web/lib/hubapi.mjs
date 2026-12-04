@@ -49,6 +49,7 @@ export function hubErrorText(e) {
   const texts = {
     hub_setup_required: t('hub.err.setup', 'Set up the community first – it takes a few seconds.'),
     age_refused: t('hub.err.age', 'The community is for players aged 13 and up.'),
+    terms_outdated: t('hub.err.termsOutdated', 'The terms of use just changed. Please read the new version and accept it again.'),
     age_restricted: t('hub.err.ageRestricted', 'Under 16, this can only be shared with friends.'),
     hub_muted: wait ? t('hub.err.mutedFor', 'A moderator paused your writing for a while – try again in {n} min.', { n: Math.max(1, Math.ceil(wait / 60)) }) : t('hub.err.muted', 'A moderator paused your writing for a while.'),
     discord_required: t('hub.err.discord', 'Link your Discord account to post here – the channels are shared with the souldew Discord.'),

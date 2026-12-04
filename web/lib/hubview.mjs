@@ -180,6 +180,60 @@ export function setupStep(settings) {
   return null;
 }
 
+// ---- "under 13" (S13 of the legal pre-check) ---------------------------------------------------------------------
+// Picking "Under 13" keeps the hub closed and stores nothing at the service. So the age question doesn't simply come
+// back with another answer a moment later, this computer remembers – only the time of that answer, in localStorage,
+// nothing sent – and for 24 hours shows the friendly "not yet" page instead of the question.
+export const UNDER13_KEY = 'sl-hub-under13';
+export const UNDER13_LOCK_MS = 24 * 3600_000;
+const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+
+/** Until when the age question stays closed after "Under 13" (ms since epoch), or null: no lock (or it ran out). */
+export function under13Until(storage = store(), now = Date.now()) {
+  let at;
+  try { at = Number(storage?.getItem(UNDER13_KEY)); } catch { return null; }
+  // a time in the future (a clock set back, an edited value) counts from now – never longer than the lock itself
+  if (!Number.isFinite(at) || at <= 0) return null;
+  const until = Math.min(at, now) + UNDER13_LOCK_MS;
+  if (until <= now) {
+    try { storage?.removeItem(UNDER13_KEY); } catch { /* nothing to tidy then */ }
+    return null;
+  }
+  return until;
+}
+
+/** "Under 13" was picked: remember the time on this computer (the only thing stored). */
+export function lockUnder13(storage = store(), now = Date.now()) {
+  try { storage?.setItem(UNDER13_KEY, String(now)); } catch { /* private mode, full: the page still says no */ }
+}
+
+// ---- lobbies and 13–15 (S10) -------------------------------------------------------------------------------------
+
+/**
+ * Whether a lobby is posted to the souldew Discord: true / false as the service says (`discord_mirror` – lobbies of
+ * hosts under 16 aren't), null when the service doesn't say (an older service): then nothing is claimed either way.
+ */
+export const lobbyOnDiscord = (l) => (l?.discord_mirror === true || l?.discord_mirror === false ? l.discord_mirror : null);
+
+/**
+ * The safety note before a 13- to 15-year-old joins a lobby (or answers one on Discord), or null: not that age band,
+ * one's own lobby, already in it, or nothing left to join.
+ * → { discord: the lobby lives on Discord (answering opens a thread there), notOnDiscord: the service says it isn't posted }
+ */
+export function youngJoinNote(ageBand, l) {
+  if (ageBand !== '13_15' || !l || l.mine || l.joined) return null;
+  if (l.source !== 'discord' && l.state !== 'open') return null;
+  return { discord: l.source === 'discord', notOnDiscord: l.source !== 'discord' && lobbyOnDiscord(l) === false };
+}
+
+/** Help outside souldew (Germany; § 24a(2) no. 4 JuSchG as good practice) – shown in the report dialog. */
+export const HELP_LINKS = [
+  { id: 'nummergegenkummer', name: 'Nummer gegen Kummer 116 111', url: 'https://www.nummergegenkummer.de/' },
+  { id: 'juuuport', name: 'JUUUPORT', url: 'https://www.juuuport.de/' },
+  { id: 'jugendschutz', name: 'jugendschutz.net', url: 'https://www.jugendschutz.net/' },
+  { id: 'beschwerdestelle', name: 'Internet-Beschwerdestelle', url: 'https://www.internet-beschwerdestelle.de/' },
+];
+
 /** The hub rules page in the player's language (the German one for German, English otherwise). */
 export const rulesUrl = (lang = currentLang()) => (lang === 'de' ? 'https://souldew.app/de/hub-rules.html' : 'https://souldew.app/hub-rules.html');
 /** The hub terms of use (Z3) in the player's language. */

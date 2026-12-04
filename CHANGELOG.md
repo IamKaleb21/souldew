@@ -26,6 +26,13 @@
   comments, lobby and template texts, reports, and the Discord moderators decide. What is stored and why:
   [privacy policy, section 3.9](https://souldew.app/privacy.html#hub) and the
   [hub rules](https://souldew.app/hub-rules.html).
+  Safety for younger players: before a 13- to 15-year-old joins a lobby, a short note says what to keep in mind
+  (strangers, no personal info or contacts, Report) – their own lobbies aren't posted on Discord; after "Under 13" the
+  age question stays closed on this computer for 24 hours; the report dialog names free help (Nummer gegen Kummer
+  116 111, JUUUPORT, jugendschutz.net, Internet-Beschwerdestelle).
+- **Daily usage statistics: only if you switch them on.** The anonymous once-a-day count (3.0.1) now has its own
+  switch in Settings › Online and the welcome tour, and is off by default – also if you used souldew before. Off
+  deletes the small list of dates it keeps on your computer. "Count me in 'playing now'" is unchanged.
 
 ## 3.1.0
 

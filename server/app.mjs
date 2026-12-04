@@ -78,7 +78,7 @@ import { createPlusPack, plusRoutes } from './lib/pluspack.mjs';
 import { createPlusPreviews, servePreview } from './lib/pluspreviews.mjs';
 import { presence as presenceCounter } from './lib/presence.mjs';
 import { discordActivity } from './lib/discordactivity.mjs';
-import { createUsage } from './lib/usage.mjs';
+import { createUsage, forgetUsage } from './lib/usage.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -595,9 +595,13 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
   // applies at once. Only the app itself (electron/main.mjs, `npm start`) passes `discord` – a test or a script that starts
   // this server never touches the Discord app of the computer it runs on.
   const discordRpc = discordActivity({ enabled: () => loadConfig().discordActivity !== false, allowed: discord === true, env });
-  // the anonymous daily usage ping (server/lib/usage.mjs) – same switch; only a packaged app (or a test's mock bot) sends
-  const usagePing = createUsage({ enabled: () => loadConfig().presence !== false, allowed: packaged || !!env.SOULDEW_LIVE_URL, env,
-    file: join(dirname(CONFIG_PATH), 'usage.json'), configPath: CONFIG_PATH });
+  // the anonymous daily usage ping (server/lib/usage.mjs) – its own opt-in switch (config.usageCount, § 25 TDDDG: off
+  // unless switched on, also for installs from before); only a packaged app (or a test's mock bot) sends. Off: the local
+  // record of usage days is deleted, at start and the moment it is switched off.
+  const USAGE_FILE = join(dirname(CONFIG_PATH), 'usage.json');
+  const usagePing = createUsage({ enabled: () => loadConfig().usageCount === true, allowed: packaged || !!env.SOULDEW_LIVE_URL, env,
+    file: USAGE_FILE, configPath: CONFIG_PATH });
+  if (loadConfig().usageCount !== true) forgetUsage(USAGE_FILE);
   usagePing.start();
   const live = new LiveBridge(emit);
   // 3DS in souldew's own player (server/lib/ctr.mjs): one game at a time
@@ -1149,6 +1153,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         handheld: cleanHandheld(config.handheld),
         favourites: cleanFavourites(config.favourites),
         presence: config.presence !== false,
+        // Settings › Online › "Daily usage statistics" (server/lib/usage.mjs): an opt-in – off unless switched on
+        usageCount: config.usageCount === true,
         // Settings › Online › Discord: "Show what I'm playing on Discord" and its "Show the area" (both on unless switched off)
         discordActivity: config.discordActivity !== false,
         discordArea: config.discordArea !== false,
@@ -1170,7 +1176,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const allowed = {};
     // No path-like keys here: emulatorPaths decides which program /launch runs, libraryFolders which folders are
     // scanned (set via /api/library/folders). Neither may be writable by a plain config POST.
-    for (const k of ['lang', 'onboarded', 'playerName', 'emulatorFor', 'lastRun', 'bootAnimation', 'sounds', 'shareScreen', 'shortcuts', 'controls', 'theme', 'pads', 'speedGuard', 'turboMax', 'fullTurbo', 'nativeCore', 'nativeEngine', 'gbLook', 'gpuBackend', 'gpuFallback', 'nag', 'nagOff', 'padNav', 'ctrRenderer', 'ctrScale', 'wholePixels', 'skin', 'launchAnimation', 'launchPace', 'launchClear', 'handheld', 'favourites', 'presence', 'updateCheck', 'whatsNew', 'uiScale', 'uiScaleHint', 'ctrFfHintOff']) {
+    for (const k of ['lang', 'onboarded', 'playerName', 'emulatorFor', 'lastRun', 'bootAnimation', 'sounds', 'shareScreen', 'shortcuts', 'controls', 'theme', 'pads', 'speedGuard', 'turboMax', 'fullTurbo', 'nativeCore', 'nativeEngine', 'gbLook', 'gpuBackend', 'gpuFallback', 'nag', 'nagOff', 'padNav', 'ctrRenderer', 'ctrScale', 'wholePixels', 'skin', 'launchAnimation', 'launchPace', 'launchClear', 'handheld', 'favourites', 'presence', 'usageCount', 'updateCheck', 'whatsNew', 'uiScale', 'uiScaleHint', 'ctrFfHintOff']) {
       if (k in body) allowed[k] = body[k];
     }
     // Discord Rich Presence (server/lib/discordactivity.mjs): on unless switched off
@@ -1225,6 +1231,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     if ('gbLook' in allowed && !GB_LOOKS.includes(allowed.gbLook)) delete allowed.gbLook; // Game Boy games: original / GBC colours
     if ('padNav' in allowed) allowed.padNav = allowed.padNav !== false; // controller navigation (web/lib/padnav.mjs): on unless switched off
     if ('presence' in allowed) allowed.presence = allowed.presence !== false; // the anonymous "playing now" count: on unless switched off
+    if ('usageCount' in allowed) allowed.usageCount = allowed.usageCount === true; // the daily usage count: off unless switched on (opt-in)
     if ('updateCheck' in allowed) allowed.updateCheck = allowed.updateCheck !== false; // the automatic update check: on unless switched off
     // the graphics backend electron/main.mjs applies at the next start; the fallback notice can only be dismissed
     if ('gpuBackend' in allowed) {
@@ -1246,6 +1253,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     }
     const saved = saveConfig(allowed);
     if (allowed.presence === false) playingNow.stop().catch(() => {}); // switched off: the bot forgets this game right away
+    if (allowed.usageCount === false) forgetUsage(USAGE_FILE); // switched off: the record of usage days on this computer goes
     if (allowed.discordActivity === false) discordRpc.clear(); // switched off: Discord stops showing it right away
     if ('lastRun' in allowed) followCheck(); // another run opened in the app: the overlays that follow it switch
     return saved;

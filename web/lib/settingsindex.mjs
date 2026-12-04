@@ -74,7 +74,8 @@ export const SETTINGS = [
   { id: 'discord', section: 'online', keys: ['live.title', 'live.codeLabel'], kw: 'discord live runs hall of fame bot connect link code share post' },
   { id: 'discord-activity', section: 'online', keys: ['set.discordActivity', 'set.discordActivityHint', 'set.discordArea'],
     kw: 'discord rich presence status activity playing now game show what i am playing area route badges streamer spielt gerade statut activité estado actividad stato attività' },
-  { id: 'presence', section: 'online', keys: ['set.presence', 'set.presenceHint2'], kw: 'playing now player count daily usage anonymous heartbeat privacy statistics discord spielen gerade anonym datenschutz joueurs anonyme jugadores anónimo giocatori anonimo' },
+  { id: 'presence', section: 'online', keys: ['set.presence', 'set.presenceHint3'], kw: 'playing now player count anonymous heartbeat privacy discord spielen gerade anonym datenschutz joueurs anonyme jugadores anónimo giocatori anonimo' },
+  { id: 'usage-count', section: 'online', keys: ['set.usageCount', 'set.usageCountHint'], kw: 'daily usage statistics anonymous count privacy consent opt in nutzung statistik tägliche zählung einwilligung datenschutz statistiques utilisation estadísticas uso statistiche utilizzo' },
   { id: 'coffee-pop', section: 'online', keys: ['set.coffeePop', 'set.coffeePopHint', 'nav.stream'], kw: 'stream streaming obs overlay alerts coffee legendary twitch youtube' },
   // Account
   { id: 'account', section: 'account', keys: ['acct.title', 'acct.signIn', 'acct.handle', 'acct.friendCode', 'acct.signOut', 'acct.signOutAll'],

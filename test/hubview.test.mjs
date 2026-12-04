@@ -2,12 +2,13 @@
 // write, lobby seats and times, the setup step and route parameters.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   toggleReaction, shownReactions, durationText, tzLabel, messageRows, sortChannels, unreadChannels, writeBlock, seatsOf,
   reliabilityText, whenText, isTonight, endsIn, canShare, setupStep, rulesUrl, termsUrl, legalLinks, tabOf, jsonParam, byNewest,
-  TABS, SHOWN_TABS, shownTab,
+  TABS, SHOWN_TABS, shownTab, under13Until, lockUnder13, UNDER13_KEY, UNDER13_LOCK_MS, youngJoinNote, lobbyOnDiscord, HELP_LINKS,
 } from '../web/lib/hubview.mjs';
+import { cleanLobby } from '../server/lib/accounts/hub-clean.mjs';
 
 test('a reaction toggles on and off, never below zero, unknown ones are ignored', () => {
   const on = toggleReaction({ gg: 2 }, [], 'gg');
@@ -131,4 +132,69 @@ test('route parameters: tabs and the JSON prefill FindPartner hands over', () =>
   assert.equal(jsonParam('{broken'), null);
   assert.equal(jsonParam('1'), null);
   assert.deepEqual(byNewest([{ id: 'a', ended_at: '2026-01-01' }, { id: 'b', ended_at: '2026-03-01' }]).map((r) => r.id), ['b', 'a']);
+});
+
+/** A localStorage stand-in. */
+function memStore(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
+}
+
+test('"Under 13" (S13): this computer keeps only the time, for 24 hours – then the age question is back; a time in the future never stretches it', () => {
+  const now = Date.UTC(2026, 11, 4, 12);
+  const st = memStore();
+  assert.equal(under13Until(st, now), null, 'nothing picked: no lock');
+  lockUnder13(st, now);
+  assert.deepEqual([...st.m.keys()], [UNDER13_KEY], 'one key, nothing else');
+  assert.equal(st.m.get(UNDER13_KEY), String(now), 'only the time');
+  assert.equal(under13Until(st, now + 3600_000), now + UNDER13_LOCK_MS, 'an hour later: still closed');
+  assert.equal(under13Until(st, now + UNDER13_LOCK_MS - 1), now + UNDER13_LOCK_MS);
+  assert.equal(under13Until(st, now + UNDER13_LOCK_MS), null, 'after 24 hours: open again');
+  assert.equal(st.m.size, 0, 'and the expired note is tidied away');
+  // an edited value or a clock set back: counted from now, never longer than 24 hours
+  const ahead = memStore({ [UNDER13_KEY]: String(now + 30 * 86400_000) });
+  assert.equal(under13Until(ahead, now), now + UNDER13_LOCK_MS);
+  for (const junk of ['', 'abc', '-5', '0']) assert.equal(under13Until(memStore({ [UNDER13_KEY]: junk }), now), null, `junk ${JSON.stringify(junk)}`);
+  // no storage (private mode) or one that throws: no lock, no crash
+  assert.equal(under13Until(null, now), null);
+  const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); }, removeItem() {} };
+  assert.doesNotThrow(() => lockUnder13(broken, now));
+  assert.equal(under13Until(broken, now), null);
+});
+
+test('lobbies and 13–15 (S10): the note before joining, and what the service says about Discord – absent means nothing is claimed', () => {
+  const open = { id: 'l1', source: 'app', state: 'open', mine: false, joined: false };
+  assert.deepEqual(youngJoinNote('13_15', open), { discord: false, notOnDiscord: false });
+  assert.deepEqual(youngJoinNote('13_15', { ...open, discord_mirror: false }), { discord: false, notOnDiscord: true });
+  assert.deepEqual(youngJoinNote('13_15', { ...open, discord_mirror: true }), { discord: false, notOnDiscord: false });
+  assert.deepEqual(youngJoinNote('13_15', { ...open, source: 'discord', state: 'open' }), { discord: true, notOnDiscord: false });
+  assert.equal(youngJoinNote('16_plus', open), null, 'only for 13–15');
+  assert.equal(youngJoinNote(null, open), null);
+  assert.equal(youngJoinNote('13_15', { ...open, mine: true }), null, 'not on one’s own lobby');
+  assert.equal(youngJoinNote('13_15', { ...open, joined: true }), null, 'not once in');
+  assert.equal(youngJoinNote('13_15', { ...open, state: 'full' }), null, 'nothing to join');
+  assert.equal(youngJoinNote('13_15', null), null);
+  assert.equal(lobbyOnDiscord({ discord_mirror: false }), false);
+  assert.equal(lobbyOnDiscord({ discord_mirror: true }), true);
+  assert.equal(lobbyOnDiscord({}), null);
+  assert.equal(lobbyOnDiscord({ discord_mirror: 'no' }), null);
+  // the local server passes the service's flag on (discordMirror or discord_mirror), null when it doesn't say
+  const base = { id: 'lob_1', title: 'Emerald tonight', host: null, host_name: 'Ash' };
+  assert.equal(cleanLobby({ ...base, discordMirror: false }).discord_mirror, false);
+  assert.equal(cleanLobby({ ...base, discord_mirror: true }).discord_mirror, true);
+  assert.equal(cleanLobby(base).discord_mirror, null);
+  assert.equal(cleanLobby({ ...base, discordMirror: 'false' }).discord_mirror, null, 'only a real boolean');
+});
+
+test('help outside souldew (S2): the report dialog’s offers are https links to the four services the hub rules name', () => {
+  assert.deepEqual(HELP_LINKS.map((h) => h.id), ['nummergegenkummer', 'juuuport', 'jugendschutz', 'beschwerdestelle']);
+  for (const h of HELP_LINKS) assert.match(h.url, /^https:\/\/www\.[a-z-]+\.(de|net)\/$/, h.id);
+  assert.match(HELP_LINKS[0].name, /116 111/);
+  const dialog = readFileSync(new URL('../web/views/community/parts.mjs', import.meta.url), 'utf8');
+  assert.match(dialog.slice(dialog.indexOf('export function ReportDialog')), /^[^]*?HELP_LINKS\.map[^]*?\/\/ ---- comments/, 'the report dialog shows them');
+  for (const page of ['site/hub-rules.html', 'site/de/hub-rules.html']) {
+    const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
+    for (const h of HELP_LINKS.slice(1)) assert.ok(html.includes(h.url), `${page} links ${h.url}`);
+    assert.match(html, /116 111/, `${page} names Nummer gegen Kummer`);
+  }
 });

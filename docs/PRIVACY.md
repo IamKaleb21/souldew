@@ -1,12 +1,13 @@
 # Privacy: what souldew sends
 
-souldew collects no personal data and has no tracking – the only usage numbers are the anonymous counts below. Your games, save files and runs stay on your computer;
+souldew collects no personal data and has no tracking – the only usage numbers are the anonymous counts below (the daily one only if you switch it on). Your games, save files and runs stay on your computer;
 between players only tracker data travels, encrypted with the key from your invite. The privacy policy:
 <https://souldew.app/privacy.html> (the website's, German and legally binding: <https://souldew.app/datenschutz.html>).
 
-souldew sends two things by itself, and both can be switched off: the anonymous **“playing now”** count with its
-**daily usage count** (below – one switch for both) and the **update check** (see [Other connections](#other-connections)). On Windows the installer shows this before it
-installs anything – see [The Windows installer](#the-windows-installer).
+souldew sends two things by itself, and both can be switched off: the anonymous **“playing now”** count (below) and the
+**update check** (see [Other connections](#other-connections)). On Windows the installer shows this before it installs
+anything – see [The Windows installer](#the-windows-installer). The **daily usage count** (below) is sent only if you
+switch it on yourself – it is off by default (consent, § 25(1) TDDDG).
 
 ## “Playing now”
 
@@ -65,19 +66,6 @@ The bot is a Cloudflare Worker with a Cloudflare D1 database, run by the souldew
 Anyone can read the totals: <https://api.souldew.app/presence> →
 `{"online":42,"bySystem":{…},"byMode":{…},"byVersion":{…},"updated":"…","window":180}`.
 
-### Notices and reports
-
-Three reports by different people (accounts at least 7 days old) hide an item until a moderator looks; a report as
-illegal content goes to #mod-log at once. Every reporter gets the decision as an in-app notice with the way to appeal
-(DSA Art. 16(5)). The web form (`POST /v1/dsa/notice`) answers with a confirmation and a reference number; the decision
-goes to the email address given (sent by hand until the e-mail service is set up).
-
-### Your right to object
-
-Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
-viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
-messages are mirrored included.
-
 ### Switching it off
 
 Settings › Online › **“Count me in ‘playing now’ (anonymous)”** – on by default (also in the welcome tour and on the
@@ -89,8 +77,11 @@ The code: [`web/lib/presence.mjs`](../web/lib/presence.mjs) (when a game runs) a
 
 ## Daily usage count
 
-Under the same switch as “playing now”: once a day souldew counts that it was used – so the team can see how many
-people use it, which versions and systems, and whether people come back. There is no id for your computer or for you.
+**Off unless you switch it on** (since 3.2 its own switch – in the welcome tour or Settings › Online › “Help with
+anonymous daily usage statistics”; off for earlier installs too, until 3.1 it ran under the “playing now” switch). Then
+once a day souldew counts that it was used – so the team can see how many people use it, which versions and systems,
+and whether people come back. There is no id for your computer or for you. It rests on your consent: the file below is
+stored on your computer and its days leave it as counts (§ 25(1) TDDDG, Art. 6(1)(a) GDPR).
 
 ### When
 
@@ -118,7 +109,8 @@ Content-Type: application/json
 
 To work these out, souldew keeps a small file next to `config.json`, `usage.json`, on your computer: the first-use date
 and the dates (no times) souldew ran in the last 28 days. It never leaves your computer as such. Nothing is recorded
-in it while the switch is off.
+in it while the switch is off, and the file is deleted when you switch it off – and at every start while it is off (so
+a file left by 3.0.1–3.1 goes too).
 
 ### What the bot keeps
 
@@ -127,23 +119,11 @@ first-use week how many were active that day (plus the sums the weekly and month
 days. The `day_id` is kept two days (only to count a retry once), then deleted. No IP address is stored, no body is
 logged, and nothing links one day's ping to another's. The team sees these totals on a password-protected page.
 
-### Notices and reports
-
-Three reports by different people (accounts at least 7 days old) hide an item until a moderator looks; a report as
-illegal content goes to #mod-log at once. Every reporter gets the decision as an in-app notice with the way to appeal
-(DSA Art. 16(5)). The web form (`POST /v1/dsa/notice`) answers with a confirmation and a reference number; the decision
-goes to the email address given (sent by hand until the e-mail service is set up).
-
-### Your right to object
-
-Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
-viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
-messages are mirrored included.
-
 ### Switching it off
 
-The same switch: Settings › Online › **“Count me in ‘playing now’ (anonymous)”** – off, and neither the heartbeat nor
-the daily count is sent. The code: [`server/lib/usage.mjs`](../server/lib/usage.mjs).
+Settings › Online › **“Help with anonymous daily usage statistics”** – off (the default): nothing is sent and
+`usage.json` is deleted. It is stored in your local `config.json` as `"usageCount": true` only while it is on. The code:
+[`server/lib/usage.mjs`](../server/lib/usage.mjs).
 
 ## Other connections
 
@@ -192,7 +172,10 @@ The iPhone app has no hub. The API: the accounts repo's `docs/HUB.md`; the rules
 
 You give an age band (`13_15` or `16_plus`, self-declared, not checked) and accept the hub's terms of use
 (<https://souldew.app/terms.html>) and the community rules – stored with the time and the version of the terms; a newer
-version asks for a new acceptance. `under_13` is refused and nothing is stored. With `13_15` nothing can be public
+version asks for a new acceptance (the service answers `rules_accepted: false` with `terms.update: true`, and the app
+shows the rules step again with a note that they changed – DSA Art. 14(2)). `under_13` is refused and nothing is stored
+at the service; the app only keeps the time of that answer in its local storage for 24 hours and shows the "not yet"
+page instead of the age question meanwhile (nothing is sent). With `13_15` nothing can be public
 (public wall, public pinboard and the public web profile are refused) and the pinboard takes no pictures, and **the
 features that rest on consent are not offered** (run chronicle, trophy list, feed, live watching, weekly-challenge
 leaderboard): under Art. 8 GDPR a consent under 16 needs the parents (Germany kept 16). The accounts service enforces it
@@ -208,10 +191,10 @@ leaderboard): under Art. 8 GDPR a consent under 16 needs the parents (Germany ke
 | Pinboard blocks: text, ASCII art, picture/GIF caption, order | when you add one (default visible to friends; only me / everyone from 16 with a profile visible to everyone) | until you delete the block or the account |
 | Pinboard pictures (PNG, JPEG, WebP, GIF ≤ 2 MB, ≤ 1024 px) in a private Cloudflare R2 bucket, rebuilt without EXIF/GPS, XMP, ICC, comments; size, type, SHA-256 | when you upload one (16+, accounts older than 7 days) | with the block; an upload never pinned: 1 hour; removed by a moderator: deleted at once, its SHA-256 kept 180 days so it can't be uploaded again |
 | Feed events (badges, "used your rules") | only while the feed is on (16+; default off) | 180 days; with the account |
-| Lobbies and members | when you open / join one | closed after the start day or 7 days, deleted 30 days after closing; with the account |
+| Lobbies and members | when you open / join one (posted to Discord #lfg only for hosts 16+ with a linked Discord account; hosts 13–15: never) | closed after the start day or 7 days, deleted 30 days after closing; with the account |
 | Rule templates (own, saved copies), versions, start/finish/win counts | when you save or share one | until deleted; a shared one others saved stays in their copies as "a former trainer" |
 | Channel messages you write, read markers | when you post (needs a linked Discord account) | with the account; posted to Discord by the bot under your souldew name and picture |
-| Copy of the bridged Discord channels: Discord name, Discord id, picture, text, attachment names | as Discord members write | 30 days (Discord is the archive); edits and deletes on Discord applied |
+| Copy of the bridged Discord channels: Discord name, Discord id, picture, text, attachment names | as Discord members write (not for members who used `/hub optout` on the souldew Discord) | 30 days (Discord is the archive); edits and deletes on Discord applied; `/hub optout` deletes a member's copies |
 | Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (16+; default off; friends, or everyone – then listed under Live now) | latest only; deleted on stop or 5 minutes after the last one |
 | Live viewers: viewer account + time (only to show "N watching", never who) | when someone opens a live run | 10 minutes; deleted when live watching goes off |
 | Moments of open runs for "Right now": a badge; a death of a Pokémon of level ≥ 20 (dex, nickname, level, place, cause); challenge-mode events | only with the chronicle **public** (16+, community-visible) | 14 days |
@@ -270,7 +253,7 @@ goes to the email address given (sent by hand until the e-mail service is set up
 
 Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
 viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
-messages are mirrored included.
+messages are mirrored included; for them `/hub optout` on the souldew Discord does it at once.
 
 ### Switching it off
 

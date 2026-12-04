@@ -11,7 +11,7 @@ import { t, currentLang } from '../../lib/i18n.mjs';
 import { catalog } from '../../lib/data.mjs';
 import { hub, useHub, withQuery, hubErrorText, hubTrouble, hubCode } from '../../lib/hubapi.mjs';
 import { parseFindQuery, lobbyQuery, isEmptyQuery } from '../../lib/hubsearch.mjs';
-import { seatsOf, reliabilityText, whenText, tzLabel, localOffset, langName, LOBBY_LANGS, modeName, dayName } from '../../lib/hubview.mjs';
+import { seatsOf, reliabilityText, whenText, tzLabel, localOffset, langName, LOBBY_LANGS, modeName, dayName, youngJoinNote, lobbyOnDiscord } from '../../lib/hubview.mjs';
 import { departures } from '../../lib/hubweek.mjs';
 import { applyTemplate, rulesSummary, differsFrom, skippedText } from '/shared/ruletemplates.mjs';
 import { bossModeAvailable } from '/shared/modes.mjs';
@@ -120,7 +120,25 @@ function Board({ lobbies, onOpen, matchText }) {
 
 // ---- a lobby's page ----------------------------------------------------------------------------------------------
 
-function LobbyDetail({ id, onBack }) {
+/**
+ * Before a 13- to 15-year-old joins (S10 of the legal pre-check): strangers, no personal data or contacts, Report – and
+ * what Discord has to do with it. note: lib/hubview.mjs youngJoinNote.
+ */
+function YoungJoinNote({ note }) {
+  const discordLine = note.discord ? t('hub.lb.youngDiscord', 'This lobby lives on Discord: answering opens a thread there with people you don’t know – the same rules apply.')
+    : note.notOnDiscord ? t('hub.lb.youngNotOnDiscord', 'This lobby isn’t posted on Discord – you meet in souldew.')
+      : t('hub.lb.youngOwn', 'Lobbies you open aren’t posted on Discord while you’re under 16, so there’s no private Discord thread with strangers.');
+  return html`<div class="hb-young" role="note">
+    <b>${t('hub.lb.youngTitle', 'Before you join')}</b>
+    <ul class="hb-rules-short">
+      <li><${HubIcon} name="user" size=${14} />${t('hub.lb.youngStrangers', 'You’ll play with people you may not know.')}</li>
+      <li><${HubIcon} name="lock" size=${14} />${t('hub.lb.youngPrivate', 'Never share personal info or contacts – real name, school, address, phone number, other apps.')}</li>
+      <li><${HubIcon} name="flag" size=${14} />${t('hub.lb.youngReport', 'Something feels wrong? Leave and press Report – nobody learns who reported.')}</li>
+      <li><${Icon} name="discord" size=${14} />${discordLine}</li>
+    </ul></div>`;
+}
+
+function LobbyDetail({ id, onBack, ageBand = null }) {
   const { navigate, toast } = useApp();
   const res = useHub(`/lobbies/${encodeURIComponent(id)}`, { every: 30000 });
   const [busy, setBusy] = useState(false);
@@ -170,6 +188,7 @@ function LobbyDetail({ id, onBack }) {
   const sameZone = Number(l.tz_offset) === localOffset();
   const open = l.state === 'open';
   const held = isHeld(l);
+  const young = youngJoinNote(ageBand, l);
   return html`${crumbs}<div class="hb-detail">
     <div class="stack-l">
       ${held && html`<div class="hb-held hb-held-banner"><${HubIcon} name="hourglass" size=${14} /><span><b>${t('hub.lb.heldTitle', 'Only you can see this lobby for now.')}</b> ${t('hub.lb.heldText', 'A moderator checks new lobbies first – usually a few minutes. It shows up under Find players and in #lfg after that.')}</span></div>`}
@@ -177,6 +196,7 @@ function LobbyDetail({ id, onBack }) {
         <h1 class="hb-h1">${l.title}</h1>
         <div class="row tight"><span class=${`chip hb-style ${l.style === 'hardcore' ? 'hard' : 'chill'}`}>${l.style === 'hardcore' ? t('hub.lb.hardcore', 'Hardcore') : t('hub.lb.chill', 'Chill')}</span>
           ${l.discord_url && html`<${DiscordTag} text=${l.source === 'discord' ? t('hub.lb.fromLfg', 'from #lfg') : t('hub.lb.mirrored', 'mirrored in #lfg')} />`}
+          ${!l.discord_url && lobbyOnDiscord(l) === false && html`<span class="chip">${t('hub.lb.notOnDiscord', 'not posted to Discord')}</span>`}
           ${!open && !held && html`<span class="chip bad">${l.state === 'full' ? t('hub.lb.full', 'full') : t('hub.lb.isClosed', 'closed')}</span>`}</div></div></div>
       ${l.rules_text && html`<p class="hb-quoteline">“${l.rules_text}”</p>`}
       <section class="hb-sec"><${Head} title=${t('hub.lb.whenWhere', 'When & where')} />
@@ -192,6 +212,7 @@ function LobbyDetail({ id, onBack }) {
         <div class="hb-seatlist">${members.map((u, i) => html`<div class="hb-seatrow" key=${u.id || i}><${HubAvatar} user=${u} size=${28} /><span class="grow"><b>${nameOf(u)}</b>${i === 0 ? html` <span class="small muted">· ${t('hub.lb.host', 'host')}</span>` : ''}</span>
             ${l.mine && i > 0 && html`<button type="button" class="btn ghost small" onClick=${() => kick(u)} aria-label=${t('hub.lb.kick', 'Remove {name}', { name: nameOf(u) })}><${Icon} name="close" size=${10} /></button>`}<span class="chip">P${i + 1}</span></div>`)}
           ${Array.from({ length: Math.max(0, s.seats - members.length) }, (_, i) => html`<div class="hb-seatrow free" key=${`free${i}`}><${HubIcon} name="user" size=${16} /><span class="grow">${t('hub.lb.freeSeat', 'Free seat')}</span><span class="chip ok">P${members.length + i + 1}</span></div>`)}</div>
+        ${young && html`<${YoungJoinNote} note=${young} />`}
         ${l.source === 'discord' ? html`<button type="button" class="btn go big" data-pad-first onClick=${() => openExternal(l.discord_url)}><${Icon} name="discord" size=${14} />${t('hub.lb.openDiscord', 'Answer on Discord')}</button>`
           : l.mine ? html`<button type="button" class="btn big" disabled=${busy || !(open || held)} onClick=${() => act('close')}>${t('hub.lb.close', 'Close the lobby')}</button>`
             : l.joined ? html`<button type="button" class="btn go big" data-pad-first disabled=${busy} onClick=${() => act('join')}>${t('hub.lb.toWizard', 'Open the wizard again')}</button><button type="button" class="btn ghost small" disabled=${busy} onClick=${() => act('leave')}>${t('hub.lb.leave', 'Leave the lobby')}</button>`
@@ -290,7 +311,9 @@ export function LobbyForm({ seed = {}, onClose, onOpened, signedIn = true }) {
     };
     try {
       const r = await hub('POST', '/lobbies', body);
-      toast({ kind: 'ok', title: t('hub.lb.opened', 'Your lobby is open'), text: t('hub.lb.openedText', 'It shows up here and in #lfg on the souldew Discord.') });
+      // under 16 the lobby stays in souldew (no #lfg post, no private Discord thread) – the service says so with discord_mirror
+      const offDiscord = lobbyOnDiscord(r?.lobby) === false;
+      toast({ kind: 'ok', title: t('hub.lb.opened', 'Your lobby is open'), text: offDiscord ? t('hub.lb.openedTextApp', 'It shows up here under Find players – not on Discord, while you’re under 16.') : t('hub.lb.openedText', 'It shows up here and in #lfg on the souldew Discord.') });
       onOpened?.(r?.lobby || null);
     } catch (e) {
       setErr(hubErrorText(e));
@@ -369,7 +392,8 @@ export function PlayersTab({ params = {}, me, prefill, go }) {
     const id = setTimeout(() => setFilters(parseFindQuery(text, { games })), 450);
     return () => clearTimeout(id);
   }, [text]);
-  if (params.lobby) return html`<${LobbyDetail} id=${params.lobby} onBack=${() => go('players', { q: text || undefined })} />`;
+  const ageBand = me?.settings?.age_band || null;
+  if (params.lobby) return html`<${LobbyDetail} id=${params.lobby} ageBand=${ageBand} onBack=${() => go('players', { q: text || undefined })} />`;
   const submit = (e) => { e?.preventDefault?.(); setFilters(parseFindQuery(text, { games })); setSugg(false); };
   const drop = (k) => { if (k === 'style') setStyle('any'); setFilters((p) => ({ ...p, [k]: null })); };
   const list = lobbies.data?.lobbies || [];

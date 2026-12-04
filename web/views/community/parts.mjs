@@ -3,7 +3,7 @@
 // frame, badges – looks only, never an advantage) and a Pokémon sprite. Everything another player wrote is text
 // (Preact escapes it), never HTML; pictures only ever come from the local server.
 import { html, useState, useEffect, useRef } from '/vendor/htm-preact.mjs';
-import { useApp, Modal, Sprite } from '../../lib/ui.mjs';
+import { useApp, Modal, Sprite, openExternal } from '../../lib/ui.mjs';
 import { Icon, pixelIconPath } from '../../lib/icons.mjs';
 import { t, ago } from '../../lib/i18n.mjs';
 import { api } from '../../lib/api.mjs';
@@ -13,7 +13,7 @@ import { shortGameName } from '/shared/social.mjs';
 import { Frame, Nameplate } from '../../lib/cosmetics/components.mjs';
 import { Badges } from '../social.mjs';
 import { hub, hubErrorText } from '../../lib/hubapi.mjs';
-import { toggleReaction, shownReactions, REACTIONS, durationText, modeName } from '../../lib/hubview.mjs';
+import { toggleReaction, shownReactions, REACTIONS, durationText, modeName, HELP_LINKS } from '../../lib/hubview.mjs';
 
 // ---- small pieces ------------------------------------------------------------------------------------------------
 
@@ -244,8 +244,8 @@ const TARGET_LABEL = () => ({
 });
 
 /**
- * Report something (DSA-friendly): what it is (preview), a reason, an optional note, what happens next, and the quieter
- * way out (mute or block, the other side isn't told). target: message|comment|run|lobby|template|profile|pin, refId: its id,
+ * Report something (DSA-friendly): what it is (preview), a reason, an optional note, what happens next, the quieter
+ * way out (mute or block, the other side isn't told) and help outside souldew (Nummer gegen Kummer, JUUUPORT, …). target: message|comment|run|lobby|template|profile|pin, refId: its id,
  * userId: who wrote it, preview: { author, where, text }, context: a short line for the mods (the channel …).
  */
 export function ReportDialog({ target = 'message', refId, userId, preview = null, context = '', onClose }) {
@@ -295,6 +295,9 @@ export function ReportDialog({ target = 'message', refId, userId, preview = null
       <input type="text" maxlength="280" value=${note} placeholder=${t('hub.rep.note', 'Anything the mods should know? (optional)')} aria-label=${t('hub.rep.noteLabel', 'Note for the moderators')} onInput=${(e) => setNote(e.target.value)} />
       <p class="small muted">${t('hub.rep.next', 'The souldew mod team sees it, what came right before it and what you picked. {name} never sees who reported. If they take it down, {name} gets the reason and can appeal.', { name: who })}
         ${userId ? ` ${t('hub.rep.quiet', 'You can also mute or block {name} – they won’t be told.', { name: who })}` : ''}</p>
+      <p class="small faint hb-help">${t('hub.rep.help', 'Worried or hurt by something? Talk to someone you trust. Free, independent help in Germany:')}
+        ${HELP_LINKS.map((h, i) => html`${i ? html`<span aria-hidden="true"> · </span>` : ' '}<button type="button" class="hb-more" onClick=${() => openExternal(h.url)}>${h.name}</button>`)}.
+        ${' '}${t('hub.rep.emergency', 'In an emergency: 112.')}</p>
       ${err && html`<p class="warning small" role="alert">${err}</p>`}
     </div>
   <//>`;

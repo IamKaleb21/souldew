@@ -12,7 +12,8 @@
 // payload, UTF-8 JSON.
 import net from 'node:net';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+// posix: these candidates are Unix socket paths (never used on Windows) – the same strings whatever the host's separator
+import { posix } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export const OP = { HANDSHAKE: 0, FRAME: 1, CLOSE: 2, PING: 3, PONG: 4 };
@@ -88,9 +89,9 @@ export function pipeCandidates({ platform = process.platform, env = process.env 
     .filter((d) => typeof d === 'string' && d.startsWith('/'))
     .map((d) => d.replace(/\/+$/, '') || '/');
   const dirs = [];
-  for (const b of [...new Set(bases)]) dirs.push(b, join(b, 'app', 'com.discordapp.Discord'), join(b, 'snap.discord'));
+  for (const b of [...new Set(bases)]) dirs.push(b, posix.join(b, 'app', 'com.discordapp.Discord'), posix.join(b, 'snap.discord'));
   const out = [];
-  for (const d of dirs) for (const i of ids) out.push(join(d, `discord-ipc-${i}`));
+  for (const d of dirs) for (const i of ids) out.push(posix.join(d, `discord-ipc-${i}`));
   return [...new Set(out)];
 }
 

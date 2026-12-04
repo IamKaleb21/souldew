@@ -47,7 +47,7 @@ function memory() {
 
 const TID = 31337;
 const SID = 4242;
-function pk5({ pid, species = 495, level = 9, hp = 25, maxHp = 30, status = 0, item = 0, form = 0, ability = 0, tid = TID }) {
+function pk5({ pid, species = 495, level = 9, hp = 25, maxHp = 30, status = 0, item = 0, form = 0, ability = 0, tid = TID, sid = SID }) {
   const mon = new Uint8Array(220);
   const dv = new DataView(mon.buffer);
   dv.setUint32(0, pid, true);
@@ -56,7 +56,7 @@ function pk5({ pid, species = 495, level = 9, hp = 25, maxHp = 30, status = 0, i
   mon[0x15] = ability;
   mon[0x40] = form << 3;
   dv.setUint16(0x0c, tid, true);
-  dv.setUint16(0x0e, SID, true);
+  dv.setUint16(0x0e, sid, true);
   dv.setUint32(0x88, status, true);
   mon[0x8c] = level;
   dv.setUint16(0x8e, hp, true);
@@ -224,6 +224,65 @@ test('Black 2: Bianca\'s catching demo is no battle of the player\'s – also wi
   assert.equal(real.enemy.species, 509);
   assert.equal(real.enemy.level, 2);
   assert.notEqual(playerBattle(real), null);
+});
+
+test('Boundless Black 2 (#18): the party Bianca\'s demo leaves in the heap never becomes the team – not when the save\'s copy is being rewritten, not behind a heap full of copies', () => {
+  // measured in Boundless Black 2 v1.0.8: Black 2's pointer at 0x02000024 leads 0xD0 short of the party (no party there),
+  // so the team is searched for; the trainer's own party sits in their save data (the trainer data block 0x600 after it)
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IMWE' });
+  assert.equal(e.scanOnly, true);
+  const tepig = pk5({ pid: 0x48d3a385, species: 498, level: 7, hp: 24, maxHp: 25 });
+  const pawmi = pk5({ pid: 0x1c0ffee1, species: 587, level: 5, hp: 18, maxHp: 18 }); // (a Pokémon of the player's – Emolga's number here)
+  const m = memory();
+  m.write(0x02000024, [0x00, 0x00, 0x20, 0x02]);
+  const SAVE = CORE + 0xd0;
+  const team = [6, 0, 0, 0, 2, 0, 0, 0, ...tepig, ...pawmi];
+  m.write(SAVE, team);
+  m.write(SAVE + 0x600 + 0x14, [TID & 0xff, TID >> 8, SID & 0xff, SID >> 8]);
+  // the leftovers of Bianca's demo in the heap, as measured: her Lillipup (trainer ID 0 / 0 – with zeros 0x600 after its
+  // copy, which passed for "the trainer's own save data") and the demo's wild Purrloin (here with the player's trainer
+  // ID, as wild Pokémon carry it); one pair below the save data, one above
+  for (const at of [0x02110000, 0x0229c4a8]) {
+    m.write(at, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0xe1d28a19, species: 506, level: 5, hp: 19, maxHp: 19, tid: 0, sid: 0 })]);
+    m.write(at - 0x560, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x88fbed18, species: 509, level: 2, hp: 13, maxHp: 13 })]);
+  }
+  const read = (st) => readLiveParty(e, m.read, T, st)?.party?.map((x) => x.species) ?? null;
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const st = {};
+    assert.deepEqual(read(st), [498, 587], 'the trainer\'s own party');
+    assert.equal(st.g5trainer, `${TID}-${SID}`);
+    // the save's copy is being rewritten (a heal, a catch landing): unreadable for a moment – the old reader took
+    // Bianca's Lillipup then (the lowest party, and "the trainer's own" by its zeros) – the team for good
+    const torn = [...team];
+    torn[8 + 6] ^= 0xff; // (the first Pokémon's checksum no longer matches)
+    m.write(SAVE, torn);
+    now += 4000;
+    const during = read(st);
+    assert.ok(during === null || !during.includes(506), `never Bianca's Lillipup (read: ${during})`);
+    assert.ok(during === null || !during.includes(509), 'nor the demo\'s Purrloin');
+    m.write(SAVE, team);
+    now += 4000;
+    assert.deepEqual(read(st), [498, 587], 'and the team is back');
+    // a new session (the app restarted, a state "where you left off" with the demo's leftovers in RAM) whose first scan
+    // meets the save's copy mid-rewrite: no team rather than the demo's
+    m.write(SAVE, torn);
+    const fresh = {};
+    const first = read(fresh);
+    assert.ok(first === null || (!first.includes(506) && !first.includes(509)), `never a demo's party (read: ${first})`);
+    m.write(SAVE, team);
+    now += 4000;
+    assert.deepEqual(read(fresh), [498, 587]);
+    // thirty other parties lower in RAM than the save data: the trainer's own still found (the search used to stop at 24)
+    for (let i = 0; i < 30; i++) m.write(0x02120000 + i * 0x400, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x70000000 + i, species: 504 + (i % 3), level: 3, tid: 2222 })]);
+    const many = {};
+    assert.deepEqual(read(many), [498, 587]);
+    assert.equal(many.ownedTeam, true);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('Gen 5 level caps: the gym aces of Black/White and Black 2/White 2, then the Elite Four (#13)', () => {

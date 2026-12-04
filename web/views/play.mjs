@@ -1198,15 +1198,16 @@ export function GameSession({ session, mode }) {
       // "Re-sync from game" (the team panel, #91): the reader starts over as if the game had just been opened – the team,
       // the PC and the places souldew found them at are read anew – and the next snapshot matches the run with them (an
       // encounter entered by hand gets its Pokémon where that is clear – web/lib/run.mjs looseLinker). Nothing the
-      // player entered is undone, nothing is filed twice.
-      resyncRef.current = () => {
+      // player entered is undone, nothing is filed twice. Also after "Reset" (`why`): the reader's places and its search
+      // came from the game before it – Boundless Black 2 kept showing a party that wasn't the player's after a reset (#18)
+      resyncRef.current = (why = null) => {
         if (stopped) return false;
         for (const k of Object.keys(state)) if (k !== 'onDiag' && k !== 'gbSram') delete state[k];
         teamGuard.reset();
         lastTeam = null;
         seenKeys = null;
         lastLocate = 0;
-        diag('live', { type: 'resync' });
+        diag('live', { type: 'resync', ...(why ? { why } : {}) });
         return true;
       };
       const tick = () => {
@@ -1988,7 +1989,7 @@ export function GameSession({ session, mode }) {
             ${asked && html`<${MissedPrompt} key=${asked.id} missed=${asked.foe} here=${asked.here} onDone=${(no) => { setQuestions((qs) => (no ? dropQuestion(qs, asked, { areaOf: (q) => areaRef.current(q) }) : qs.filter((q) => q !== asked))); focusGame(); }} />`}
             ${confirmReset && html`<div class="screen-confirm" role="alertdialog" aria-live="assertive">
               <span class="grow">${t('play.resetConfirm', 'Reset the game? Unsaved progress is lost.')}</span>
-              <button class="btn small primary" onClick=${() => { setConfirmReset(false); emu()?.restart(); revealNow(); payRef.current?.restarted(); focusGame(); }}>${t('play.resetYes', 'Reset')}</button>
+              <button class="btn small primary" onClick=${() => { setConfirmReset(false); emu()?.restart(); resyncRef.current?.('reset'); revealNow(); payRef.current?.restarted(); focusGame(); }}>${t('play.resetYes', 'Reset')}</button>
               <button class="btn small ghost" data-pad-back onClick=${() => { setConfirmReset(false); focusGame(); }}>${t('common.cancel', 'Cancel')}</button>
             </div>`}
             ${confirmCheat && !confirmReset && !pendingLoad && html`<div class="screen-confirm" role="alertdialog" aria-live="assertive">

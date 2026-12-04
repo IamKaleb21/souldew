@@ -349,10 +349,18 @@ export function withBombCosts(deaths, rules, pairs) {
  */
 export const BOSS_GAMES = ['red_us', 'blue_us', 'crystal_us', 'firered_us', 'leafgreen_us', 'emerald_us'];
 /**
- * Can a run of game `gameId` have Boss sudden death? `hack`: the run plays a ROM hack (a catalog hack, a patch or one the
- * player marked) – its trainers aren't the game's, so no.
+ * The same games by their library (catalog) id – what a run's manifest (`game.id`) and the new-run wizard know them
+ * by: the English releases (the catalog's German ones have ids of their own, pokemon-…-de, and stay out).
  */
-export const bossModeAvailable = (gameId, { hack = false } = {}) => BOSS_GAMES.includes(gameId) && !hack;
+export const BOSS_CATALOG_GAMES = {
+  'pokemon-red': 'red_us', 'pokemon-blue': 'blue_us', 'pokemon-crystal': 'crystal_us',
+  'pokemon-firered': 'firered_us', 'pokemon-leafgreen': 'leafgreen_us', 'pokemon-emerald': 'emerald_us',
+};
+/**
+ * Can a run of game `gameId` (a catalog id, or the live tables' id) have Boss sudden death? `hack`: the run plays a ROM
+ * hack (a catalog hack, a patch or one the player marked) – its trainers aren't the game's, so no.
+ */
+export const bossModeAvailable = (gameId, { hack = false } = {}) => !hack && (BOSS_GAMES.includes(gameId) || Object.hasOwn(BOSS_CATALOG_GAMES, gameId ?? ''));
 
 /** Has a boss battle ended the run? The first standing death in one (its record's `boss`), newer than "play on". */
 export function bossVerdict(st) {

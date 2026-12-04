@@ -955,7 +955,7 @@ function NewRun({ gameId, hackId, patchPick, romPick, friendPick, from, mode: se
             : names.p2.trim() ? t('new.modesHint', 'Optional twists on top of the rules. You set them for everyone – {name} sees them before joining, and only you can change them later.', { name: names.p2.trim() })
               : t('new.modesHintAnon', 'Optional twists on top of the rules. You set them for everyone – your partner sees them before joining, and only you can change them later.')}
         mode=${solo ? 'nuzlocke' : 'soullink'} players=${solo ? 1 : count} partner=${count === 2 ? names.p2.trim() : ''}
-        gameId=${game?.variantOf || game?.id || null} hack=${!!(hack || customHack || patchId)}
+        gameId=${game?.id || null} hack=${!!(hack || customHack || patchId)}
         value=${solo ? { ...nzRules, ...lives } : slRules} onChange=${solo ? patchSoloModes : patchSl} />
     </section>
 

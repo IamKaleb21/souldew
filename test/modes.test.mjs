@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { generateKeyPairSync, sign, createPublicKey } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const ROOT = new URL('../', import.meta.url).href;
 registerHooks({
@@ -286,6 +287,18 @@ test('boss sudden death: a faint in a boss battle ends the run, lives or not; th
   assert.equal(isBossTrainer('platinum_us', 1, { ids: [1] }), false, 'not a verified game');
   assert.deepEqual(GEN3_BOSS_CLASSES.BPEE, [31, 32, 38]);
   assert.ok(M.bossModeAvailable('emerald_us') && !M.bossModeAvailable('heartgold_us'));
+  // a run's manifest and the wizard know a game by its catalog id: the English releases are offered, the German ones
+  // (ids of their own) and hacks aren't
+  for (const id of ['pokemon-red', 'pokemon-blue', 'pokemon-crystal', 'pokemon-firered', 'pokemon-leafgreen', 'pokemon-emerald']) assert.ok(M.bossModeAvailable(id), id);
+  for (const id of ['pokemon-emerald-de', 'pokemon-red-de', 'pokemon-heartgold', null, undefined]) assert.ok(!M.bossModeAvailable(id), String(id));
+  assert.ok(!M.bossModeAvailable('pokemon-emerald', { hack: true }));
+  // every catalog id named is in the catalog, as an English release (not a variant)
+  const cat = JSON.parse(readFileSync(new URL('../shared/data/catalog.json', import.meta.url), 'utf8'));
+  for (const [id, live] of Object.entries(M.BOSS_CATALOG_GAMES)) {
+    const g = cat.games.find((x) => x.id === id);
+    assert.ok(g && !g.variantOf && /USA/.test(g.region), id);
+    assert.ok(M.BOSS_GAMES.includes(live), live);
+  }
 });
 
 // ---- Tight caps -----------------------------------------------------------------------------------------------------

@@ -36,6 +36,12 @@
   switch in Settings › Online and the welcome tour, and is off by default – also if you used souldew before. Off
   deletes the small list of dates it keeps on your computer. "Count me in 'playing now'" is unchanged.
 
+### Windows code signing
+
+- We're still waiting for the final issue of our Windows code-signing certificate. Until it arrives, Windows
+  SmartScreen may show "Windows protected your PC" for the installer – choose "More info" › "Run anyway". The
+  update itself is the same file as on GitHub; a signed build follows as soon as the certificate is issued.
+
 ## 3.1.0
 
 - **Challenge modes.** A new step in the run assistant, right after the rules, collects optional twists for a run –

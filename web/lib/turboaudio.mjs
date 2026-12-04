@@ -683,7 +683,7 @@ export class TurboMixer {
       romLevel: +this.rv.t.toFixed(2),
       romAlign: this.al.last ? { d: this.al.last.d, score: +this.al.last.score.toFixed(3) } : null,
       sfx: this.sv.t > 0 || this.sfx.stats.onsets ? { level: +this.sv.t.toFixed(2), ...this.sfx.stats } : null,
-      level: this.levelNow(), // the synthesized song's / ROM track's level, matched to the game's 1× sound
+      musicLevel: this.levelNow(), // the synthesized song's / ROM track's level, matched to the game's 1× sound
     };
   }
 
@@ -1831,7 +1831,7 @@ export class TurboMixer {
     if (this.lm.version === this.lmVersion) return;
     this.lmVersion = this.lm.version;
     const lv = this.levelNow();
-    if (lv) this.emit({ type: 'level', ...lv });
+    if (lv) this.emit({ type: 'music-level', ...lv });
   }
 
   /** The level the turbo music plays at now (diagnostics): { src, of, db (vs. the source as it is), measured }. */

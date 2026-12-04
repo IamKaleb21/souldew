@@ -495,8 +495,8 @@ test('the ROM track in fast-forward is as loud as the game plays it at 1× (#24)
   }
   const lv = m.rom.levelOf('A');
   assert.ok(Math.abs(20 * Math.log10(lv / K)) < 1, `measured ${(20 * Math.log10(lv)).toFixed(2)} dB, the game plays it at −10.5 dB`);
-  assert.ok(ev.some((e) => e.type === 'level' && e.src === 'rom' && e.measured), 'told (diagnostics)');
-  assert.equal(m.state().level.src, 'rom');
+  assert.ok(ev.some((e) => e.type === 'music-level' && e.src === 'rom' && e.measured), 'told (diagnostics)');
+  assert.equal(m.state().musicLevel.src, 'rom');
   // fast-forward: the track at the game's level
   m.command({ type: 'speed', ratio: 4 });
   const out = run(m, Math.round((3 * SR) / N), () => [0, 0], t).slice(Math.round(0.3 * SR));

@@ -370,7 +370,7 @@ test('turbo mixer: the synthesized song is as loud in fast-forward as the game p
   const heard2 = atNormal(1, k2, 7);
   const g2 = m.synth.levelOf('m1');
   assert.ok(Math.abs(20 * Math.log10(g2 / k2)) < 0.5, `m1 measured ${(20 * Math.log10(g2)).toFixed(2)} dB (the game: +4)`);
-  assert.ok(ev.some((e) => e.type === 'level' && e.src === 'sdat' && e.of === 'm1' && e.measured));
+  assert.ok(ev.some((e) => e.type === 'music-level' && e.src === 'sdat' && e.of === 'm1' && e.measured));
   // fast-forward on m1: as loud as the game was (its last second at 1×)
   m.command({ type: 'speed', ratio: 4 });
   const out = ff(2).subarray(Math.round(0.3 * SR));

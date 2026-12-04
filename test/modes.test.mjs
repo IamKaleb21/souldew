@@ -264,7 +264,7 @@ test('the roulette over the bomb: the same Pokémon picked and carrying → "rou
 
 // ---- Boss sudden death ----------------------------------------------------------------------------------------------
 
-test('boss sudden death: a faint in a boss battle ends the run, lives or not; the boss tables', () => {
+test('boss sudden death: a faint in a boss battle ends the run, lives or not; the boss tables', async () => {
   const { d } = teams(SOLO, { bossDeath: true, lives: 9 });
   die(d, SOLO, 'a1', 'p1');
   assert.equal(status(d), null);
@@ -292,6 +292,11 @@ test('boss sudden death: a faint in a boss battle ends the run, lives or not; th
   for (const id of ['pokemon-red', 'pokemon-blue', 'pokemon-crystal', 'pokemon-firered', 'pokemon-leafgreen', 'pokemon-emerald']) assert.ok(M.bossModeAvailable(id), id);
   for (const id of ['pokemon-emerald-de', 'pokemon-red-de', 'pokemon-heartgold', null, undefined]) assert.ok(!M.bossModeAvailable(id), String(id));
   assert.ok(!M.bossModeAvailable('pokemon-emerald', { hack: true }));
+  // the ROM's bosses (FireRed/LeafGreen/Emerald) reach the play view: the server's ROM data keeps them, from the disk
+  // cache too (romloc fromRomCache keeps only ROMDATA_NONE's fields – without `bosses` no GBA boss battle was ever seen)
+  const { ROMDATA_NONE, fromRomCache } = await import('../server/lib/romloc.mjs');
+  assert.ok('bosses' in ROMDATA_NONE);
+  assert.deepEqual(fromRomCache({ bosses: { ids: [265] } }).bosses, { ids: [265] });
   // every catalog id named is in the catalog, as an English release (not a variant)
   const cat = JSON.parse(readFileSync(new URL('../shared/data/catalog.json', import.meta.url), 'utf8'));
   for (const [id, live] of Object.entries(M.BOSS_CATALOG_GAMES)) {

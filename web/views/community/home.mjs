@@ -1,9 +1,10 @@
-// Community › Home (hub-v2 "D2b", as approved): community first. On top the "Right now" ticker (champions, wipes,
-// badges, friends live – "All moments" opens the feed); then the weekly challenge as the one loud thing – its pixel
-// scene drawn from the week's rules (lib/hubscene.mjs, lib/hubweek.mjs), the challenge card, Start, the field by
-// deaths and the top 3; then calm tiles, each with its icon, name, a quiet count and the way into its tab: the main
-// column Live now · This week · Archive, the side column Find players (the departures board) · Channels · Rule
-// templates. Friends are one line, not a section.
+// Community › Home (hub-v2 "D2b", as approved): community first. On top the "Right now" ticker (the community's
+// moments – champions, wipes, badges, deaths of note, challenge results – and live runs; "All moments" opens the feed);
+// then the weekly challenge as the one loud thing – its pixel scene drawn from the week's rules (lib/hubscene.mjs,
+// lib/hubweek.mjs), the challenge card, Start, the field by badges (by deaths with an older service) and the top 3;
+// then calm tiles, each with its icon, name, a quiet count and the way into its tab: the main column Live now · This
+// week · Archive, the side column Find players (the departures board) · Channels (the last message of each) · Rule
+// templates (the template of the week). Friends are one line, not a section.
 import { html, useState, useEffect, useMemo } from '/vendor/htm-preact.mjs';
 import { useApp } from '../../lib/ui.mjs';
 import { t, ago, currentLang } from '../../lib/i18n.mjs';
@@ -13,7 +14,7 @@ import { openWizardWithPrefill } from '../../lib/hubprefill.mjs';
 import { browseTemplates } from '../../lib/mytemplates.mjs';
 import { endsIn, sortChannels, resultText, durationText, modeName } from '../../lib/hubview.mjs';
 import { sceneFor } from '../../lib/hubscene.mjs';
-import { challengeLook, fieldOf, barHeight, weekDigest, tickerItems, isoWeekOf, weekSpan, departures } from '../../lib/hubweek.mjs';
+import { challengeLook, fieldOf, barHeight, weekDigest, tickerItems, liveList, isoWeekOf, weekSpan, departures } from '../../lib/hubweek.mjs';
 import { HubIcon, Cover, HubAvatar, MonSprite, ReactionBar, gameLabel, nameOf, crewText } from './parts.mjs';
 import { HubState } from './states.mjs';
 import { DepRow } from './players.mjs';
@@ -74,8 +75,25 @@ const TeamRow = ({ team = [], dead = false, size = 36 }) => html`<span class="hb
 
 // ---- right now -----------------------------------------------------------------------------------------------------
 
-const TICK_ICON = { hof: 'crown', grave: 'grave', badge: 'badge', live: 'signal', template: 'scroll' };
+const TICK_ICON = { hof: 'crown', grave: 'grave', badge: 'badge', live: 'signal', template: 'scroll', death: 'grave', mode: 'dice', challenge: 'trophy' };
+/** A challenge-mode event's words: the modes' own ("roulette_died" → "the roulette's pick died"), else the plain id. */
+function modeEventText(m) {
+  const key = `hub.tk.mode.${m.mode}.${m.event}`.replace(/[^a-z0-9_.]/gi, '_');
+  const said = t(key, '');
+  return said || t('hub.tk.modeEvent', '{mode}: {event}', { mode: m.mode.replace(/[-_]/g, ' '), event: m.event.replace(/_/g, ' ') });
+}
 function tickText(x) {
+  if (x.kind === 'death') {
+    const d = x.death;
+    const who = d.nick || speciesName(d.dex) || '';
+    const head = d.level ? t('hub.tk.diedLv', 'lost {mon} (Lv. {level})', { mon: who, level: d.level }) : t('hub.tk.died', 'lost {mon}', { mon: who });
+    return [head, d.where, d.count > 1 ? t('hub.tk.andMore', '+{n} more', { n: d.count - 1 }) : ''].filter(Boolean).join(' · ');
+  }
+  if (x.kind === 'mode') return [modeEventText(x.mode), gameLabel(x.mode.game_id, x.mode.game), x.mode.count > 1 ? `×${x.mode.count}` : ''].filter(Boolean).join(' · ');
+  if (x.kind === 'challenge') {
+    const c = x.challenge;
+    return [c.result === 'won' ? t('hub.tk.chWon', 'beat the weekly challenge') : t('hub.tk.chWiped', 'wiped in the weekly challenge'), t('hub.deathsN', '{count} death|{count} deaths', { count: c.deaths || 0 }), t('hub.viaDiscord', 'via Discord')].join(' · ');
+  }
   if (x.kind === 'live') return [t('hub.tk.live', 'is live'), gameLabel(x.live.game_id, x.live.game), x.live.location].filter(Boolean).join(' · ');
   if (x.kind === 'hof') return t('hub.tk.beat', 'beat {game}', { game: gameLabel(x.run.game_id, x.run.game) });
   if (x.kind === 'grave') {
@@ -90,7 +108,7 @@ function tickText(x) {
 function Ticker({ items, onAll }) {
   if (!items.length) return null;
   const row = (dup) => items.map((x, i) => html`<span class=${`hb-tk-item k-${x.kind}`} key=${`${dup}${x.key}`}>
-    ${i > 0 && html`<span class="hb-tk-sep" aria-hidden="true"></span>`}<${HubIcon} name=${TICK_ICON[x.kind] || 'star'} size=${12} /><b>${nameOf(x.who) || '?'}</b><span>${tickText(x)}</span>
+    ${i > 0 && html`<span class="hb-tk-sep" aria-hidden="true"></span>`}<${HubIcon} name=${TICK_ICON[x.kind] || 'star'} size=${12} /><b>${nameOf(x.who) || x.name || '?'}</b><span>${tickText(x)}</span>
     ${x.kind !== 'live' && x.at && html`<span class="hb-tk-t">${ago(Date.parse(x.at))}</span>`}</span>`);
   const moving = items.length > 2;
   return html`<div class="hb-ticker" role="region" aria-label=${t('hub.tk.label', 'Right now in the community')}>
@@ -123,15 +141,16 @@ function Plate({ c, look }) {
 /** The bars of the field: everyone still going, by deaths so far; the champions apart, in gold. */
 function Field({ c }) {
   const f = fieldOf(c);
+  const byBadges = f.by === 'badges';
   const max = Math.max(1, ...f.cols.map((x) => x.n));
   return html`<div class="hb-field">
     <div class="hb-bh"><span>${t('hub.ch.field', 'The field')}</span><span class="hb-bh2">${t('hub.ch.fieldNums', '{going} going · {wiped} wiped', { going: num(f.going), wiped: num(f.wiped) })}</span></div>
-    <div class="hb-bars" role="img" aria-label=${t('hub.ch.fieldSr', '{going} runs still going, by deaths so far; {won} finished', { going: f.going, won: f.won })}>
-      ${f.cols.map((x) => html`<div class=${`hb-fcol ${x.champ ? 'champ' : ''} ${x.lead ? 'lead' : ''}`} title=${x.champ ? t('hub.ch.champs', 'Finished') : t('hub.ch.deathsCol', '{label} deaths', { label: x.label })}>
+    <div class="hb-bars" role="img" aria-label=${byBadges ? t('hub.ch.fieldSrBadges', '{going} runs still going, by badges so far; {won} finished', { going: f.going, won: f.won }) : t('hub.ch.fieldSr', '{going} runs still going, by deaths so far; {won} finished', { going: f.going, won: f.won })}>
+      ${f.cols.map((x) => html`<div class=${`hb-fcol ${x.champ ? 'champ' : ''} ${x.lead ? 'lead' : ''}`} title=${x.champ ? t('hub.ch.champs', 'Finished') : byBadges ? t('hub.ch.badgesCol', '{label} badges', { label: x.label }) : t('hub.ch.deathsCol', '{label} deaths', { label: x.label })}>
         <span class="hb-fcol-n">${x.n ? num(x.n) : ''}</span><span class="hb-bar" style=${`--h:${barHeight(x.n, max)}px`}></span>
         <span class="hb-fcol-l">${x.champ ? html`<${HubIcon} name="crown" size=${11} />` : x.label}</span></div>`)}
     </div>
-    <div class="hb-bars-cap">${t('hub.ch.byDeaths', 'deaths so far')}</div>
+    <div class="hb-bars-cap">${byBadges ? t('hub.ch.byBadges', 'badges so far') : t('hub.ch.byDeaths', 'deaths so far')}${byBadges && f.unknown > 0 ? html` · <span title=${t('hub.ch.unknownHint', 'Joined on Discord or not reported yet')}>${t('hub.ch.unknownN', '{n} without a count', { n: num(f.unknown) })}</span>` : ''}</div>
   </div>`;
 }
 
@@ -171,7 +190,7 @@ export function ChallengeHero({ challenge: c, loading = false, error = null, boa
           <button type="button" class="hb-bh2 hb-lcd-link" onClick=${toBoard}>${t('hub.ch.allN', 'All {n} ›', { n: num(c.joined || (c.leaderboard || []).length) })}</button></div>
         ${top.length ? html`<ol class="hb-lb">${top.map((r) => html`<li key=${`${r.rank}-${r.name}`} class=${r.result === 'going' ? 'live' : ''}>
             <span class="hb-rk">${r.rank}</span><${HubAvatar} user=${r.user} size=${22} seed=${r.name} /><${Ell} tag="b" text=${r.user ? nameOf(r.user) : r.name} />
-            <span class="hb-res">${resultText(r)}</span><span class="hb-d" title=${t('hub.run.deaths', 'Deaths')}>${num(r.deaths)}<${HubIcon} name="grave" size=${10} /></span></li>`)}</ol>`
+            <span class="hb-res">${resultText(r)}</span><span class="hb-ds">${r.badges != null && html`<span class="hb-d" title=${t('hub.run.badges', 'Badges')}>${num(r.badges)}<${HubIcon} name="badge" size=${10} /></span>`}<span class="hb-d" title=${t('hub.run.deaths', 'Deaths')}>${num(r.deaths)}<${HubIcon} name="grave" size=${10} /></span></span></li>`)}</ol>`
           : html`<p class="hb-lb-none">${t('hub.ch.noResults', 'No results yet – be the first.')}</p>`}
       </div>`}
     </div>`}
@@ -192,19 +211,31 @@ function LiveMini({ live }) {
       <span class="hb-lv-team">${(live.team || []).slice(0, 6).map((m, i) => html`<${MonSprite} key=${i} dex=${m.dex} form=${m.form} shiny=${m.shiny} size=${40} />`)}</span>
       <span class="hb-lv-foot"><${HubIcon} name="map" size=${11} /><${Ell} text=${where} /></span>
     </span>
-    <span class="hb-lv-body"><span class="hb-lv-who"><${HubAvatar} user=${live.user} size=${22} /><${Ell} tag="b" text=${name} /></span>
+    <span class="hb-lv-body"><span class="hb-lv-who"><${HubAvatar} user=${live.user} size=${22} /><${Ell} tag="b" text=${name} />
+        ${live.friend && html`<span class="hb-lv-friend" title=${t('hub.live.friend', 'Friend')}><${HubIcon} name="friends" size=${11} /></span>`}
+        ${live.viewers > 0 && html`<span class="hb-lv-eyes" title=${t('hub.live.watchingN', '{count} watching|{count} watching', { count: live.viewers })}><${HubIcon} name="eye" size=${11} />${num(live.viewers)}</span>`}</span>
       <span class="hb-lv-meta"><${Cover} gameId=${live.game_id} /><${Ell} text=${[gameLabel(live.game_id, live.game), modeName(live.mode)].filter(Boolean).join(' · ')} />
         <span class="hb-lv-deaths" title=${t('hub.run.deaths', 'Deaths')}><${HubIcon} name="grave" size=${11} />${num(live.deaths)}</span></span></span>
   </button>`;
 }
 
-function LiveTile({ live, onOpen }) {
-  const list = live.data?.live || [];
+/**
+ * Live now: the community's live runs (shared with everyone) and the friends' – friends first, then the most watched;
+ * the friends are one line under it. The meta counts everyone live and, when the service knows, who is online.
+ */
+function LiveTile({ live, community, pulse, onOpen }) {
+  const list = liveList(live.data, community.data);
+  const total = Math.max(list.length, (community.data?.total || 0) + list.filter((l) => l.friend && !(community.data?.live || []).some((c) => c.user?.id === l.user?.id)).length);
+  const friends = list.filter((l) => l.friend);
+  const online = pulse.data?.online || 0;
+  const meta = [total ? t('hub.home.liveAllN', '{count} live|{count} live', { count: total, n: num(total) }) : '', online ? t('hub.home.onlineN', '{count} online|{count} online', { count: online, n: num(online) }) : ''].filter(Boolean).join(' · ');
+  const failed = live.error && community.error;
   return html`<${Tile} id="live" icon="signal" title=${t('hub.live.now', 'Live now')} onOpen=${onOpen} open=${t('hub.tk.all', 'All moments ›')}
-    meta=${list.length ? t('hub.home.liveN', '{count} friend live|{count} friends live', { count: list.length }) : null}>
+    meta=${meta || null} metaTitle=${online ? t('hub.home.onlineHint', 'Signed in with souldew open in the last few minutes') : ''}>
     ${list.length ? html`<div class="hb-lvs">${list.slice(0, 3).map((l) => html`<${LiveMini} key=${l.user?.id} live=${l} />`)}</div>
-      ${list.length > 3 && html`<p class="hb-line">${list.slice(3, 6).map((l) => html`<${HubAvatar} key=${l.user?.id} user=${l.user} size=${18} />`)}<span>${t('hub.home.moreLive', '{count} more friend is playing|{count} more friends are playing', { count: list.length - 3 })}</span></p>`}`
-      : html`<p class="hb-line muted">${live.error ? t('hub.live.cant', 'Live runs didn’t load.') : t('hub.live.none', 'No friend is sharing a live run right now.')}</p>`}
+      ${list.length > 3 && html`<p class="hb-line">${list.slice(3, 6).map((l) => html`<${HubAvatar} key=${l.user?.id} user=${l.user} size=${18} />`)}<span>${t('hub.home.moreLiveAll', '{count} more run is live|{count} more runs are live', { count: total - 3 })}</span></p>`}
+      ${friends.length > 0 && html`<p class="hb-line small hb-dim"><${HubIcon} name="friends" size=${12} /><span>${t('hub.home.friendsLiveN', '{count} of them is your friend|{count} of them are your friends', { count: friends.length })}</span></p>`}`
+      : html`<p class="hb-line muted">${failed ? t('hub.live.cant', 'Live runs didn’t load.') : t('hub.live.noneAll', 'Nobody is sharing a live run right now.')}</p>`}
   <//>`;
 }
 
@@ -254,11 +285,13 @@ function WeekTile({ week, onOpen }) {
 function ArchiveTile({ hof, graves, skip, onOpen }) {
   const champ = [hof.data?.newest, ...(hof.data?.runs || [])].find((r) => r && r.id !== skip) || null;
   const grave = (graves.data?.runs || [])[0] || null;
-  const nH = (hof.data?.runs || []).length;
-  const nG = (graves.data?.runs || []).length;
-  const plus = (n) => (n >= 30 ? '30+' : num(n));
-  return html`<${Tile} id="archive" icon="trophy" title=${t('hub.arc.title', 'Archive')} onOpen=${onOpen}
-    meta=${t('hub.arc.metaN', '{hof} champions · {graves} wipes this week', { hof: plus(nH), graves: plus(nG) })}>
+  // the real counts of the week (1b); an older service only says how many the list carries (30 a page → "30+")
+  const nH = hof.data?.counts ? hof.data.counts.week : [hof.data?.newest, ...(hof.data?.runs || [])].filter((r, i, all) => r && all.findIndex((x) => x?.id === r.id) === i).length;
+  const nG = graves.data?.counts ? graves.data.counts.week : (graves.data?.runs || []).length;
+  const plus = (n, res) => (!res.data?.counts && n >= 30 ? '30+' : num(n));
+  const allTime = hof.data?.counts && graves.data?.counts ? t('hub.arc.allTime', 'All time: {hof} champions · {graves} wipes', { hof: num(hof.data.counts.all), graves: num(graves.data.counts.all) }) : '';
+  return html`<${Tile} id="archive" icon="trophy" title=${t('hub.arc.title', 'Archive')} onOpen=${onOpen} metaTitle=${allTime}
+    meta=${t('hub.arc.metaN', '{hof} champions · {graves} wipes this week', { hof: plus(nH, hof), graves: plus(nG, graves) })}>
     ${champ || grave ? html`<div class="hb-arcs">
       ${champ ? html`<article class="hb-arc"><${Kick} icon="crown" tone="warn">${t('hub.arc.newestHof', 'Hall of Fame · newest')}<//>
           <h3><${Ell} text=${t('hub.wk.beat', '{who} beat {game}', { who: crewText(champ), game: gameLabel(champ.game_id, champ.game) })} /></h3>
@@ -292,30 +325,36 @@ function ChannelsTile({ channels, go }) {
     ${list.length ? html`<div class="hb-chs">${list.slice(0, 4).map((ch) => html`<button type="button" key=${ch.key} class=${`hb-ch ${ch.unread > 0 ? 'unread' : ''}`} onClick=${() => go('channels', { ch: ch.key })}>
         <span class="hb-ch-n"><span class="hb-hash" aria-hidden="true">#</span><${Ell} tag="b" text=${ch.name} />
           ${ch.unread > 0 && html`<span class="hb-chbadge" aria-label=${t('hub.ch.unreadN', '{count} new|{count} new', { count: ch.unread })}>${ch.unread > 99 ? '99+' : ch.unread}</span>`}
-          ${ch.last_at && html`<span class="hb-ch-t">${ago(Date.parse(ch.last_at))}</span>`}</span>
-        ${ch.topic && html`<${Ell} cls="hb-ch-m" text=${ch.topic} />`}</button>`)}</div>`
+          ${(ch.last?.at || ch.last_at) && html`<span class="hb-ch-t">${ago(Date.parse(ch.last?.at || ch.last_at))}</span>`}</span>
+        ${ch.last ? html`<span class="hb-ch-m hb-ch-last" title=${[ch.last.thread_title, `${ch.last.author_name}: ${ch.last.excerpt}`].filter(Boolean).join(' – ')}><b>${ch.last.author_name}</b><span class="hb-ell">${ch.last.thread_title ? `${ch.last.thread_title} – ` : ''}${ch.last.excerpt}</span></span>`
+          : ch.topic && html`<${Ell} cls="hb-ch-m" text=${ch.topic} />`}</button>`)}</div>`
       : html`<p class="hb-line muted">${channels?.error ? t('hub.chn.cant', 'The channels didn’t load.') : t('common.loading', 'Loading …')}</p>`}
     ${channels?.data?.bridge === 'down' && html`<p class="hb-line muted small">${t('hub.home.bridgeDown', 'The Discord bridge is resting – channels are read-only for now.')}</p>`}
   <//>`;
 }
 
+/** Rule templates: the template of the week (the most newly used public one, from the service), else the most popular. */
 function TemplatesTile({ go }) {
   const { navigate } = useApp();
   const [res, setRes] = useState({ data: null, error: null });
+  const ofWeek = useHub('/templates/week', { every: 600000 });
   useEffect(() => { browseTemplates({ scope: 'popular', q: '' }).then((data) => setRes({ data, error: null })).catch((error) => setRes({ data: null, error })); }, []);
-  const list = res.data?.templates || [];
+  const tow = ofWeek.data?.template || null;
+  const list = [tow, ...(res.data?.templates || [])].filter((x, i, all) => x && all.findIndex((y) => y?.id === x.id) === i);
   const top = list[0];
   const use = (tpl) => openWizardWithPrefill({ template: tpl, mode: tpl.mode === 'nuzlocke' ? 'nuzlocke' : 'soullink' }, navigate);
   const open = (tpl) => go('templates', { scope: 'popular', tpl: tpl.id });
   return html`<${Tile} id="templates" icon="scroll" title=${t('hub.tab.templates', 'Rule templates')} onOpen=${() => go('templates', { scope: 'popular' })}>
     ${top ? html`<article class="hb-tow">
-        <${Kick} icon="star" tone="warn">${t('hub.home.popular', 'Most popular')}<//>
+        <${Kick} icon="star" tone="warn">${tow ? t('hub.home.tow', 'Template of the week') : t('hub.home.popular', 'Most popular')}<//>
         <h3><button type="button" class="hb-link-title" onClick=${() => open(top)}><${Ell} text=${top.name} /></button></h3>
-        <${Ell} cls="hb-dim small" text=${[top.author ? t('hub.tpl.by', 'by {name}', { name: nameOf(top.author) }) : '', t('hub.home.usedN', 'used by {count}|used by {count}', { count: top.stats?.started || 0 }), top.game ? gameLabel(top.game_id, top.game) : modeName(top.mode)].filter(Boolean).join(' · ')} />
+        <${Ell} cls="hb-dim small" text=${[top.author ? t('hub.tpl.by', 'by {name}', { name: nameOf(top.author) }) : '',
+          tow ? t('hub.home.usedWeekN', 'used by {count} this week|used by {count} this week', { count: ofWeek.data?.used_by_week || top.stats?.used_by_week || 0 }) : t('hub.home.usedN', 'used by {count}|used by {count}', { count: top.stats?.used_by || top.stats?.started || 0 }),
+          top.game ? gameLabel(top.game_id, top.game) : modeName(top.mode)].filter(Boolean).join(' · ')} />
         <button type="button" class="btn small" onClick=${() => use(top)}>${t('hub.tpl.useThese', 'Use these rules')}</button>
       </article>
       ${list.slice(1, 3).map((x) => html`<button type="button" class="hb-pop" key=${x.id} onClick=${() => open(x)}><${Ell} tag="b" text=${x.name} />
-        <span class="hb-used">${t('hub.home.usedN', 'used by {count}|used by {count}', { count: x.stats?.started || 0 })}</span></button>`)}`
+        <span class="hb-used">${t('hub.home.usedN', 'used by {count}|used by {count}', { count: x.stats?.used_by || x.stats?.started || 0 })}</span></button>`)}`
       : html`<p class="hb-line muted">${res.error ? t('hub.tpl.cant', 'The templates didn’t load.') : res.data ? t('hub.tpl.noneHere', 'Nothing here yet') : t('common.loading', 'Loading …')}</p>`}
   <//>`;
 }
@@ -325,20 +364,24 @@ function TemplatesTile({ go }) {
 export function HomeTab({ channels, go }) {
   const challenge = useHub('/challenge', { every: 300000 });
   const live = useHub('/live', { every: 60000 });
+  const community = useHub(withQuery('/live', { scope: 'community' }), { every: 60000 });
+  const moments = useHub('/moments', { every: 60000 });
+  const pulse = useHub('/pulse', { every: 120000 });
   const feed = useHub('/feed', { every: 120000 });
   const hof = useHub(withQuery('/hof', { scope: 'week' }), { every: 300000 });
   const graves = useHub(withQuery('/graveyard', { scope: 'week' }), { every: 300000 });
   const lobbies = useHub(withQuery('/lobbies', { when: 'tonight', lang: currentLang() }), { every: 60000 });
   const c = challenge.data?.challenge || null;
   const week = useMemo(() => weekDigest({ hof: hof.data, graves: graves.data, challengeWeek: c?.week }), [hof.data, graves.data, c?.week]);
-  const ticks = useMemo(() => tickerItems({ feed: feed.data, hof: hof.data, graves: graves.data, live: live.data }), [feed.data, hof.data, graves.data, live.data]);
+  const ticks = useMemo(() => tickerItems({ feed: feed.data, hof: hof.data, graves: graves.data, live: live.data, moments: moments.data, communityLive: community.data }, 16),
+    [feed.data, hof.data, graves.data, live.data, moments.data, community.data]);
   if (challenge.loading && !challenge.data && hof.loading && !hof.data) return html`<${HubState} />`;
   return html`<div class="hb-dash">
     <${Ticker} items=${ticks} onAll=${() => go('feed')} />
     <${ChallengeHero} challenge=${c} loading=${challenge.loading && !challenge.data} error=${challenge.error} />
     <div class="hb-dcols">
       <div class="hb-dmain">
-        <${LiveTile} live=${live} onOpen=${() => go('feed')} />
+        <${LiveTile} live=${live} community=${community} pulse=${pulse} onOpen=${() => go('feed')} />
         <${WeekTile} week=${week} onOpen=${() => go('hof')} />
         <${ArchiveTile} hof=${hof} graves=${graves} skip=${week.run?.id} onOpen=${() => go('hof')} />
       </div>

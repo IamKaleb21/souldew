@@ -599,6 +599,7 @@
 .hb-rk { color: var(--lcd-3); font-variant-numeric: tabular-nums; }
 .hb-res { font-size: 12px; color: var(--lcd-4); white-space: nowrap; }
 .hb-lb li.live .hb-res { color: var(--lcd-5); }
+.hb-ds { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .hb-d { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 12px; color: var(--lcd-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hb-lb-none { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--lcd-3); }
 /* a mid-size box: start + top 3 side by side, the field under them */
@@ -685,6 +686,9 @@
 .hb-lv-meta .hb-cover { width: 20px; height: 20px; border-radius: 4px; flex: none; }
 .hb-lv-meta .hb-ell { flex: 1; }
 .hb-lv-deaths { display: inline-flex; align-items: center; gap: 4px; color: var(--bad-ink); white-space: nowrap; }
+.hb-lv-friend { flex: none; display: inline-flex; color: var(--ink-3); }
+.hb-lv-eyes { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.hb-arc-more { display: flex; justify-content: center; padding: 6px 0 2px; }
 
 /* this week */
 .hb-wk-run { display: grid; gap: 8px; min-width: 0; }
@@ -756,6 +760,9 @@
 .hb-chbadge { display: inline-grid; place-items: center; flex: none; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; background: var(--ink); color: var(--shell-2); }
 .hb-ch-t { margin-left: auto; flex: none; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .hb-ch-m { padding-left: 20px; font-size: 13px; line-height: 1.4; color: var(--ink-3); }
+.hb-ch-last { display: flex; gap: 6px; min-width: 0; }
+.hb-ch-last b { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink-2); }
+.hb-ch-last .hb-ell { flex: 1; }
 
 /* rule templates (tile) */
 .hb-tow { display: grid; justify-items: start; gap: 6px; min-width: 0; padding: 14px 16px 16px; border-radius: var(--r-l); background: color-mix(in srgb, var(--warn) 7%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 22%, transparent); }

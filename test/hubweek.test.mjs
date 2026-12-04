@@ -127,3 +127,42 @@ test('departures: 24-hour flaps, the day, boarding within 30 minutes, tonight un
   assert.deepEqual(board.tonight.map((r) => r.lobby.id), ['b', 'a']);
   assert.deepEqual(board.later.map((r) => r.lobby.id), ['c', 'x']);
 });
+
+test('1b: the field by badges from the service (over every entry), by deaths without it', async () => {
+  const { fieldOf } = await import('../web/lib/hubweek.mjs');
+  const by = Array(17).fill(0);
+  by[0] = 2; by[3] = 9; by[8] = 1; by[16] = 2;
+  const f = fieldOf({ field: { won: 4, wiped: 7, going: 20, going_unknown: 6, wiped_unknown: 0, going_by_badges: by, wiped_by_badges: Array(17).fill(0) }, leaderboard: [] });
+  assert.equal(f.by, 'badges');
+  assert.deepEqual(f.cols.slice(0, 9).map((c) => c.n), [2, 0, 0, 9, 0, 0, 0, 0, 3], '8+ sums badges 8–16');
+  assert.equal(f.cols[3].lead, true);
+  assert.deepEqual([f.going, f.won, f.wiped, f.unknown], [20, 4, 7, 6]);
+  assert.equal(f.cols.at(-1).champ && f.cols.at(-1).n, 4);
+  assert.equal(fieldOf({ leaderboard: [{ result: 'going', deaths: 2 }] }).by, 'deaths');
+});
+
+test('1b: the week counts come from the service; the ticker takes moments, community live and each badge once', async () => {
+  const { weekDigest, tickerItems, liveList } = await import('../web/lib/hubweek.mjs');
+  const run = (id, o = {}) => ({ id, ended_at: '2026-12-02T10:00:00Z', owner: { id: 'u1', name: 'A' }, team: [], ...o });
+  const runs = Array.from({ length: 30 }, (_, i) => run(`r${i}`));
+  const d = weekDigest({ hof: { newest: null, runs, counts: { week: 57, all: 900 } }, graves: { runs: [], counts: { week: 0, all: 3 } } });
+  assert.deepEqual([d.champions, d.more.champions, d.wipes], [57, false, 0]);
+  assert.equal(weekDigest({ hof: { runs } }).more.champions, true, 'an older service: "30+"');
+
+  const kim = { id: 'u_kim', name: 'Kim' };
+  const ash = { id: 'u_ash', name: 'Ash' };
+  const live = liveList({ live: [{ user: kim, updated: '2026-12-04T10:00:00Z' }] }, { live: [{ user: kim, viewers: 9 }, { user: ash, viewers: 3, updated: '2026-12-04T10:01:00Z' }, { user: { id: 'u_x' }, viewers: 5 }] });
+  assert.deepEqual(live.map((l) => [l.user.id, l.friend]), [['u_kim', true], ['u_x', false], ['u_ash', false]], 'friends first (once), then the most watched');
+
+  const moments = { moments: [
+    { id: 'hm1', kind: 'death', at: '2026-12-04T09:00:00Z', user: ash, name: 'Ash', death: { dex: 25, level: 30, count: 1 } },
+    { id: 'hm2', kind: 'badge', at: '2026-12-04T08:00:00Z', user: kim, name: 'Kim', badge: { game: 'Emerald', game_id: 'e', number: 3 } },
+    { id: 'hm3', kind: 'hof', at: '2026-12-04T07:00:00Z', user: kim, name: 'Kim', run: { id: 'r1', where: null, team: [] } },
+    { id: 'ch1', kind: 'challenge', at: '2026-12-04T06:00:00Z', user: null, name: 'Misty', challenge: { result: 'won', deaths: 0 } },
+  ] };
+  const feed = { items: [{ id: 'f1', kind: 'badge', at: '2026-12-04T08:00:00Z', actor: kim, badge: { game: 'Emerald', game_id: 'e', number: 3 } }] };
+  const items = tickerItems({ moments, feed, hof: { runs: [run('r1', { owner: kim })] }, communityLive: { live: [{ user: ash, viewers: 1 }] } });
+  assert.deepEqual(items.map((x) => x.kind), ['live', 'death', 'badge', 'hof', 'challenge']);
+  assert.equal(items.at(-1).who, null);
+  assert.equal(items.at(-1).name, 'Misty');
+});

@@ -1,7 +1,8 @@
-// Community › Home: what the week is about, worked out from the hub's own answers (docs/HUB.md) – no extra endpoint.
-// The weekly challenge's look (its scene's biome, the type colour, the seed), the field of runners by deaths so far,
-// the week's run, wipe and records (from the Hall of Fame and the Graveyard of this week), and the "Right now" ticker
-// (champions, wipes, badges and live runs, newest first). Pure, so test/hubweek.test.mjs checks it.
+// Community › Home: what the week is about, worked out from the hub's answers (docs/HUB.md). The weekly challenge's
+// look (its scene's biome, the type colour, the seed), the field of runners (by badges from the service's count over
+// every entry, by deaths from the top 50 with an older one), the week's run, wipe and records (from the Hall of Fame
+// and the Graveyard of this week, with their real counts), and the "Right now" ticker (the community's moments, live
+// runs, friends' badges, newest first). Pure, so test/hubweek.test.mjs checks it.
 
 // ---- the challenge's look ----------------------------------------------------------------------------------------
 
@@ -74,11 +75,22 @@ export function challengeLook(c, now = new Date()) {
 // ---- the field -----------------------------------------------------------------------------------------------------
 
 /**
- * The challenge's runners as bars: everyone still going by deaths so far (0 … 7, 8+), and the champions' bar.
- * → { cols: [{ n, label, champ?, lead? }], going, won, wiped }. Counts come from the board (≤ 50 rows); the board has
- * no badges, so the field is shown by deaths, not by how far each run got.
+ * The challenge's runners as bars, and the champions' bar.
+ * With the service's field (1b – counted over every entry): everyone still going by badges so far (0 … 7, 8+), and how
+ * many runs have no badge count yet (`unknown`). Without it (an older service): by deaths so far (0 … 7, 8+) from the
+ * board's ≤ 50 rows. → { by: 'badges' | 'deaths', cols: [{ n, label, champ?, lead? }], going, won, wiped, unknown }.
  */
 export function fieldOf(c) {
+  const f = c?.field;
+  if (f && Array.isArray(f.going_by_badges)) {
+    const buckets = Array.from({ length: 9 }, (_, i) => (i < 8 ? Number(f.going_by_badges[i]) || 0 : f.going_by_badges.slice(8).reduce((a, n) => a + (Number(n) || 0), 0)));
+    const going = Number(f.going) || 0;
+    const known = buckets.reduce((a, n) => a + n, 0);
+    const lead = buckets.reduce((best, n, i) => (n > buckets[best] ? i : best), 0);
+    const cols = buckets.map((n, i) => ({ n, label: i === 8 ? '8+' : String(i), lead: known > 0 && i === lead }));
+    cols.push({ n: Number(f.won) || 0, label: '', champ: true });
+    return { by: 'badges', cols, going, won: Number(f.won) || 0, wiped: Number(f.wiped) || 0, unknown: Math.max(0, Number(f.going_unknown) || 0) };
+  }
   const rows = c?.leaderboard || [];
   const buckets = Array.from({ length: 9 }, () => 0);
   let won = 0;
@@ -95,7 +107,7 @@ export function fieldOf(c) {
   const lead = buckets.reduce((best, n, i) => (n > buckets[best] ? i : best), 0);
   const cols = buckets.map((n, i) => ({ n, label: i === 8 ? '8+' : String(i), lead: going > 0 && i === lead }));
   cols.push({ n: won, label: '', champ: true });
-  return { cols, going, won, wiped };
+  return { by: 'deaths', cols, going, won, wiped, unknown: 0 };
 }
 
 /** A bar's height in px (max → full, a non-zero count never thinner than 3 px). */
@@ -119,7 +131,8 @@ const newestFirst = (a, b) => String(b.ended_at || '').localeCompare(String(a.en
  * The week in one look, from this week's Hall of Fame and Graveyard (public runs and friends' runs):
  * → { run (the run of the week: the newest champion, a challenge winner first), wipe (the most respected wipe),
  *     records: [{ id, run, value }] (fastest finish, fewest deaths in a win, most badges in a wipe), champions, wipes }.
- * champions / wipes are at most what the lists carry (≤ 30 each) – `more` says the list was full.
+ * champions / wipes: the lists' counts over the whole week (1b); from an older service only what the lists carry (≤ 30
+ * each) – then `more` says the list was full.
  */
 export function weekDigest({ hof = null, graves = null, challengeWeek = null } = {}) {
   const won = [...(hof?.runs || [])];
@@ -135,36 +148,69 @@ export function weekDigest({ hof = null, graves = null, challengeWeek = null } =
   if (fewest) records.push({ id: 'fewest', run: fewest, value: fewest.deaths || 0 });
   const furthest = failed.filter((r) => Number(r.badges) > 0).sort((a, b) => b.badges - a.badges || newestFirst(a, b))[0];
   if (furthest) records.push({ id: 'furthest', run: furthest, value: furthest.badges });
+  const hc = hof?.counts;
+  const gc = graves?.counts;
   return {
     run, wipe, records,
-    champions: won.length, wipes: failed.length,
-    more: { champions: (hof?.runs || []).length >= 30, wipes: (graves?.runs || []).length >= 30 },
+    champions: hc ? hc.week : won.length, wipes: gc ? gc.week : failed.length,
+    more: { champions: !hc && (hof?.runs || []).length >= 30, wipes: !gc && (graves?.runs || []).length >= 30 },
   };
 }
 
 // ---- right now -----------------------------------------------------------------------------------------------------
 
+/** Live runs of friends and of the community as one list: each person once, friends first, then the most watched. */
+export function liveList(friends = null, community = null) {
+  const out = [];
+  const seen = new Set();
+  for (const [l, friend] of [...(friends?.live || []).map((x) => [x, true]), ...(community?.live || []).map((x) => [x, false])]) {
+    const id = l?.user?.id;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ ...l, friend: friend || l.friend === true });
+  }
+  return out.sort((a, b) => Number(b.friend) - Number(a.friend) || (Number(b.viewers) || 0) - (Number(a.viewers) || 0) || String(b.updated || '').localeCompare(String(a.updated || '')));
+}
+
+const MOMENT_KIND = { hof: 'hof', wipe: 'grave', badge: 'badge', death: 'death', mode: 'mode', challenge: 'challenge' };
+const badgeKey = (who, b) => `badge-${who?.id || '?'}-${b?.game_id || b?.game || ''}-${b?.number}`;
+
 /**
- * The ticker's moments, newest first (≤ max): champions and wipes of this week, friends' badges, friends live now.
- * → [{ key, kind: 'hof' | 'grave' | 'badge' | 'live' | 'template', at, who (user), run?, badge?, live?, template? }]
+ * The ticker's moments, newest first (≤ max): the community's moments (1b: champions, wipes, badges, deaths of note,
+ * challenge-mode events and Discord challenge results), live runs (friends and community), this week's champions and
+ * wipes, friends' badges and "used your rules". Each run, badge and person live only once.
+ * → [{ key, kind: 'hof' | 'grave' | 'badge' | 'death' | 'mode' | 'challenge' | 'live' | 'template', at, who (user|null),
+ *      name, run?, badge?, death?, mode?, challenge?, live?, template? }]
  */
-export function tickerItems({ feed = null, hof = null, graves = null, live = null } = {}, max = 12) {
+export function tickerItems({ feed = null, hof = null, graves = null, live = null, moments = null, communityLive = null } = {}, max = 12) {
   const out = [];
   const seen = new Set();
   const add = (x) => { if (!seen.has(x.key)) { seen.add(x.key); out.push(x); } };
-  for (const l of live?.live || []) add({ key: `live-${l.user?.id}`, kind: 'live', at: l.updated || new Date().toISOString(), who: l.user, live: l });
+  for (const l of liveList(live, communityLive)) add({ key: `live-${l.user?.id}`, kind: 'live', at: l.updated || new Date().toISOString(), who: l.user, live: l });
+  for (const m of moments?.moments || []) {
+    const kind = MOMENT_KIND[m.kind];
+    if (!kind) continue;
+    const base = { kind, at: m.at, who: m.user || null, name: m.name };
+    if (m.run) add({ ...base, key: `run-${m.run.id}`, run: { ...m.run, graveyard: m.run.where ? [{ where: m.run.where }] : [] } });
+    else if (m.badge) add({ ...base, key: badgeKey(m.user, m.badge), badge: m.badge });
+    else if (m.death) add({ ...base, key: `m-${m.id}`, death: m.death });
+    else if (m.mode) add({ ...base, key: `m-${m.id}`, mode: m.mode });
+    else if (m.challenge) add({ ...base, key: `m-${m.id}`, challenge: m.challenge });
+  }
   const won = [...(hof?.runs || [])];
   if (hof?.newest) won.unshift(hof.newest);
   for (const r of won) add({ key: `run-${r.id}`, kind: 'hof', at: r.ended_at, who: r.owner, run: r });
   for (const r of graves?.runs || []) add({ key: `run-${r.id}`, kind: 'grave', at: r.ended_at, who: r.owner, run: r });
   for (const i of feed?.items || []) {
-    if (i.kind === 'badge' && i.badge) add({ key: `feed-${i.id}`, kind: 'badge', at: i.at, who: i.actor, badge: i.badge });
+    if (i.kind === 'badge' && i.badge) add({ key: badgeKey(i.actor, i.badge), kind: 'badge', at: i.at, who: i.actor, badge: i.badge });
     else if (i.kind === 'run' && i.run) add({ key: `run-${i.run.id}`, kind: i.run.result === 'won' ? 'hof' : 'grave', at: i.at, who: i.actor, run: i.run });
     else if (i.kind === 'template_used' && i.template) add({ key: `feed-${i.id}`, kind: 'template', at: i.at, who: i.actor, template: i.template });
   }
   const live1 = out.filter((x) => x.kind === 'live');
   const rest = out.filter((x) => x.kind !== 'live').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  return [...live1.slice(0, 3), ...rest].slice(0, max);
+  // with the community's moments (1b) the live runs lead with one (Live now shows them all), else up to three
+  const lead = (moments?.moments || []).length ? 1 : 3;
+  return [...live1.slice(0, lead), ...rest].slice(0, max);
 }
 
 // ---- departures (Find players) -------------------------------------------------------------------------------------

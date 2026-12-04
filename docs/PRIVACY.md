@@ -200,18 +200,22 @@ and never shown to someone they muted or blocked (or who blocked them).
 
 ### The automated check
 
-Messages, comments, lobby and template texts that pass the word filter go to OpenRouter (USA): the text, its kind and
-for messages up to 5 earlier lines – no account id, name or IP. Every request asks for zero-data-retention providers
-only (`provider: { data_collection: "deny", zdr: true }`); default models `deepseek/deepseek-v4.1-flash-1017`, unsure
-texts `anthropic/claude-haiku-5.5`. The model only labels (`ok` / a reason); people decide on held items. Numbers and
-cost: the accounts repo's `docs/HUB-MODERATION.md`.
+Messages, comments, lobby and template texts that pass the word filter go to Anthropic, PBC (USA), Claude Haiku 5.5
+(`claude-haiku-5-5`) on the Anthropic Messages API: the text, its kind and for messages up to 5 earlier lines – no
+account id, name or IP. The answer is strict JSON, allow or hold plus a reason; people decide on held items. Anthropic
+doesn't train on API data under its commercial terms; the transfer to the USA rests on the EU-US Data Privacy Framework
+or standard contractual clauses (wording to be confirmed by the legal pre-check). No key, a timeout or an error → nothing
+is decided by the model: new accounts' texts are held, older accounts' texts shown and checked again later. Numbers and
+cost: the accounts repo's `docs/HUB-MODERATION.md` (OpenRouter is no longer used).
 
 ### The pinboard: no automated check
 
-Pinboard texts and pictures are **not** sent to OpenRouter or any other AI service (no running API costs): texts pass
+Pinboard texts and pictures are **not** sent to Anthropic or any other AI service (no running API costs): texts pass
 the local word filter (and links, domains and mentions are refused), pictures only the server's own file check. A
 block someone reports three times is hidden and shown to the moderators in the souldew Discord's private #mod-log –
-a picture as a spoilered file attachment, which is removed from the log message as soon as a moderator decides.
+its text, and for a picture only a link: **the picture is not uploaded to Discord**. The link (HMAC-signed, 24 hours,
+only that picture, only while the item waits for a decision, never for Discord's link-preview crawler) opens the
+picture from the accounts service in the moderator's browser.
 Pictures are served only by the accounts service to people allowed to see the block; the app loads them through its
 local server, never from another address.
 

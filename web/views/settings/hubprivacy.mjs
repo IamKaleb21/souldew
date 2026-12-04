@@ -16,6 +16,8 @@ export const ageBandText = (band) => (band === '13_15' ? t('hub.set.age1315', '1
 /** The change to send for one setting – null for what the age band doesn't allow (the service would refuse it too). */
 export function hubPatch(settings, key, value) {
   if (settings?.age_band === '13_15' && ((key === 'chronicle' || key === 'wall' || key === 'live_watch' || key === 'pinboard') && value === 'public' || key === 'public_profile' && value === true)) return null;
+  // Art. 8 GDPR: under 16 the consent-based features stay off (the service refuses them with age_consent)
+  if (settings?.age_band === '13_15' && ((key === 'chronicle' || key === 'live_watch') && value !== 'off' || key === 'feed' && value === true)) return null;
   return { [key]: value };
 }
 
@@ -58,7 +60,7 @@ export function HubPrivacy() {
     <p class="small muted">${t('hub.set.intro', 'What the Community shows of you. Everything is off or friends-only until you change it here.')}</p>
     <div class="grid-2">
       <label class="field"><span>${t('hub.set.chronicle', 'My run chronicle')}</span>
-        ${vis('chronicle', [['off', t('hub.set.off', 'Off')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
+        ${vis('chronicle', [['off', t('hub.set.off', 'Off')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] !== 'off']))}
         <span class="hint">${s.chronicle === 'off' ? t('hub.set.chronicleOffHint', 'Your runs stay on this computer. Switch it on to keep a chronicle of finished runs – game, result, badges, deaths, play time and your team. Never saves, ROMs or file names.')
           : s.chronicle === 'public' ? t('hub.set.chroniclePublicHint', 'Everyone sees your finished runs – and moments of open runs in the community’s Right now: a new badge, a Pokémon of level 20 or more that died. Never saves, ROMs or file names.')
           : t('hub.set.chronicleHint', 'A finished run is added by itself – game, result, badges, deaths, play time and your team. Never saves, ROMs or file names.')}</span></label>
@@ -69,11 +71,11 @@ export function HubPrivacy() {
         ${vis('pinboard', [['off', t('hub.set.onlyMe', 'Only me')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
         <span class="hint">${t('hub.set.pinboardHint', 'Text, ASCII art, pictures and GIFs you pin to your profile. “Everyone” needs your profile to be visible to everyone.')}</span></label>
     </div>
-    <${Check} checked=${s.feed} disabled=${busy || s.chronicle === 'off'} onChange=${(v) => set('feed', v)}
+    <${Check} checked=${s.feed} disabled=${busy || young || s.chronicle === 'off'} onChange=${(v) => set('feed', v)}
       label=${t('hub.set.feed', 'Show my runs and badges in my friends’ feed')}
       hint=${s.chronicle === 'off' ? t('hub.set.needsChronicle', 'Needs the run chronicle.') : t('hub.set.feedHint', 'A new badge, a won or lost run. Friends can react and comment.')} />
     <label class="field"><span>${t('hub.set.liveWho', 'Who may watch my run live')}</span>
-      ${vis('live_watch', [['off', t('hub.set.wallOff', 'Nobody')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
+      ${vis('live_watch', [['off', t('hub.set.wallOff', 'Nobody')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] !== 'off']))}
       <span class="hint">${t('hub.set.liveHint', 'While a run is open: its team, badges, deaths and the area you’re in, every few seconds – no picture, no sound. Gone as soon as you close the run.')}
         ${s.live_watch === 'public' ? ` ${t('hub.set.livePublicHint', 'Everyone: listed under Live now in the Community, with how many are watching (a number, never who).')}` : ''}</span></label>
     <${Check} checked=${s.public_profile} disabled=${busy || young} onChange=${(v) => set('public_profile', v)}
@@ -81,6 +83,6 @@ export function HubPrivacy() {
       hint=${young ? from16 : t('hub.set.publicProfileHint', 'Your name, picture, showcase and – if they’re public – your chronicle and wall, for anyone with the link.')} />
     ${url && html`<div class="row"><code class="small grow">${url}</code>
       <button class="btn small" onClick=${() => { copy(url); toast({ kind: 'ok', title: t('common.copied', 'Copied'), text: url }); }}><${HubIcon} name="copy" size=${14} />${t('hub.set.copyLink', 'Copy link')}</button></div>`}
-    <p class="small muted">${t('hub.set.ageBand', 'Age you gave: {band}', { band: ageBandText(s.age_band) })}${young ? ` · ${t('hub.set.youngNote', 'Under 16 nothing about you is public – friends only.')}` : ''}</p>
+    <p class="small muted">${t('hub.set.ageBand', 'Age you gave: {band}', { band: ageBandText(s.age_band) })}${young ? ` · ${t('hub.set.youngNote2', 'Under 16 nothing about you is public, and the run chronicle, the feed and live watching aren’t offered – they would need your parents’ consent.')}` : ''}</p>
   </div>`;
 }

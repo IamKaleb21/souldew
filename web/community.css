@@ -895,3 +895,7 @@
 .pin-preview { width: 96px; height: 96px; object-fit: contain; border-radius: var(--r-m); background: var(--sk-well, #15141a); border: 1px solid var(--sk-line, #0d0c10); flex: none; }
 .pin-preview-empty { display: grid; place-items: center; color: var(--ink-3); }
 
+
+/* imprint, privacy, terms, rules, notice form – on every Community page (legal pre-check Z12) */
+.hb-legal { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; margin: 28px 0 8px; }
+.hb-legal .hb-more { font-size: 12px; }

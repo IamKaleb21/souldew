@@ -319,10 +319,13 @@ export function cleanHubMe(v, service = null) {
       feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends', 'public'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'),
       pinboard: oneOf(s.pinboard, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
     },
+    // the hub terms the page shows and sends back with accept_rules (Z3); update: an older version was accepted
+    terms: { version: termsVersion(obj(o.terms).version), update: bool(obj(o.terms).update) },
     discord_linked: bool(o.discord_linked), posting: posting(o.posting), new_account_until: iso(o.new_account_until), notices_unseen: n0(o.notices_unseen, 9999),
     profile_url: profileUrl(o.profile_url, service),
   };
 }
+const termsVersion = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 export const hubReady = (me) => !!me?.settings?.age_band && me.settings.rules_accepted === true;
 
 export function cleanNotices(v) {
@@ -367,6 +370,9 @@ export function hubMeBody(b) {
   if (b.accept_rules !== undefined) {
     if (b.accept_rules !== true) throw bad('accept_rules');
     out.accept_rules = true;
+    // the version of the terms the page showed (the service stores it as proof of what was accepted)
+    if (!termsVersion(b.terms_version)) throw bad('terms_version');
+    out.terms_version = b.terms_version;
   }
   const pick = (k, list) => {
     if (b[k] === undefined) return;

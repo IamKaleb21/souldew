@@ -41,15 +41,19 @@ test('an empty chronicle says why: Community not set up, switched off, private, 
   assert.equal(P.chronicleBlock(null, { own: true, chronicle: 'friends' }), null);
 });
 
-test('privacy: under 16 nothing public can be picked – it stays in the list, switched off with the reason', () => {
+test('privacy: under 16 nothing public and nothing consent-based can be picked – it stays in the list, switched off with the reason', () => {
   const young = { age_band: '13_15' };
   assert.equal(S.hubPatch(young, 'chronicle', 'public'), null);
   assert.equal(S.hubPatch(young, 'wall', 'public'), null);
   assert.equal(S.hubPatch(young, 'public_profile', true), null);
   assert.equal(S.hubPatch(young, 'live_watch', 'public'), null);
-  assert.deepEqual(S.hubPatch(young, 'live_watch', 'friends'), { live_watch: 'friends' });
+  // Art. 8 GDPR (variant A): no consent-based feature under 16 – chronicle, feed and live watching stay off
+  assert.equal(S.hubPatch(young, 'live_watch', 'friends'), null);
+  assert.equal(S.hubPatch(young, 'chronicle', 'friends'), null);
+  assert.equal(S.hubPatch(young, 'feed', true), null);
+  assert.deepEqual(S.hubPatch(young, 'chronicle', 'off'), { chronicle: 'off' });
+  assert.deepEqual(S.hubPatch(young, 'feed', false), { feed: false });
   assert.deepEqual(S.hubPatch({ age_band: '16_plus' }, 'live_watch', 'public'), { live_watch: 'public' });
-  assert.deepEqual(S.hubPatch(young, 'chronicle', 'friends'), { chronicle: 'friends' });
   assert.deepEqual(S.hubPatch(young, 'public_profile', false), { public_profile: false });
   assert.deepEqual(S.hubPatch({ age_band: '16_plus' }, 'wall', 'public'), { wall: 'public' });
   assert.equal(S.ageBandText('13_15'), '13–15');

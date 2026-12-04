@@ -54,6 +54,11 @@ test('what the page sends is checked: kinds, text types, media ids, sizes', () =
   assert.deepEqual(C.pinBody({ kind: 'text', text: 'a\u202Eb', admin: true }), { kind: 'text', text: 'ab' }, 'unknown fields are not sent');
   assert.deepEqual(C.pinBody({ kind: 'image', media_id: id('pmd'), caption: 'my\nteam' }), { kind: 'image', media_id: id('pmd'), caption: 'my team' });
   assert.deepEqual(C.hubMeBody({ pinboard: 'public' }), { pinboard: 'public' });
+  // Z3: accepting the rules carries the terms version the page showed; the answer passes the current version through
+  assert.throws(() => C.hubMeBody({ accept_rules: true }), /terms_version/);
+  assert.deepEqual(C.hubMeBody({ accept_rules: true, terms_version: '2026-12-04' }), { accept_rules: true, terms_version: '2026-12-04' });
+  assert.deepEqual(C.cleanHubMe({ settings: {}, terms: { version: '2026-12-04', update: true } }).terms, { version: '2026-12-04', update: true });
+  assert.deepEqual(C.cleanHubMe({ settings: {}, terms: { version: '<b>', update: 'x' } }).terms, { version: null, update: false });
   assert.throws(() => C.hubMeBody({ pinboard: 'everyone' }), /pinboard/);
 });
 

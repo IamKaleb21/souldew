@@ -11,7 +11,7 @@ import { t, ago } from '../../lib/i18n.mjs';
 import { useAccount } from '../../lib/account.mjs';
 import { settingsLink } from '../../lib/settingsindex.mjs';
 import { hub, useHub, hubTrouble, hubErrorText, refreshHubBadge } from '../../lib/hubapi.mjs';
-import { SHOWN_TABS, tabOf, shownTab, setupStep, unreadChannels, jsonParam } from '../../lib/hubview.mjs';
+import { SHOWN_TABS, tabOf, shownTab, setupStep, unreadChannels, jsonParam, legalLinks } from '../../lib/hubview.mjs';
 import { HubIcon, HubAvatar, nameOf } from './parts.mjs';
 import { HubState, Empty } from './states.mjs';
 import { Onboarding } from './onboarding.mjs';
@@ -50,8 +50,9 @@ function SignedOut() {
 const ACTION_LABEL = () => ({
   held: t('hub.nt.held', 'Held for a check'), removed: t('hub.nt.removed', 'Removed'), restored: t('hub.nt.restored', 'Restored'),
   hidden: t('hub.nt.hidden', 'Hidden after reports'), timeout: t('hub.nt.timeout', 'Writing paused'), expired: t('hub.nt.expired', 'Removed – not checked in time'),
+  upheld: t('hub.nt.upheld', 'Your report: removed'), rejected: t('hub.nt.rejected', 'Your report: no action'),
 });
-const KIND_LABEL = () => ({ message: t('hub.nt.kMessage', 'Your message'), comment: t('hub.nt.kComment', 'Your comment'), lobby: t('hub.nt.kLobby', 'Your lobby'), template: t('hub.nt.kTemplate', 'Your rule template'), run: t('hub.nt.kRun', 'Your run'), pin: t('hub.nt.kPin', 'Your pinboard block'), account: t('hub.nt.kAccount', 'Your account') });
+const KIND_LABEL = () => ({ message: t('hub.nt.kMessage', 'Your message'), comment: t('hub.nt.kComment', 'Your comment'), lobby: t('hub.nt.kLobby', 'Your lobby'), template: t('hub.nt.kTemplate', 'Your rule template'), run: t('hub.nt.kRun', 'Your run'), pin: t('hub.nt.kPin', 'Your pinboard block'), account: t('hub.nt.kAccount', 'Your account'), report: t('hub.nt.kReport', 'Your report') });
 
 export function NoticesDialog({ onClose }) {
   const { toast } = useApp();
@@ -80,7 +81,7 @@ export function NoticesDialog({ onClose }) {
             <div class="hb-nt-head"><span class=${`chip hb-nt-act ${n.action}`}>${labels[n.action] || n.action}</span><span class="small muted">${kinds[n.target?.kind] || ''}</span>${n.by && html`<span class="small faint">· ${n.by === 'automatic' ? t('hub.nt.byAuto', 'by the automatic filter') : t('hub.nt.byMod', 'by a moderator')}</span>`}<span class="spacer"></span><time class="small faint" datetime=${n.at}>${ago(Date.parse(n.at))}</time></div>
             ${n.target?.excerpt && html`<p class="hb-nt-excerpt">“${n.target.excerpt}”</p>`}
             <p class="small"><b>${t('hub.nt.reason', 'Reason:')}</b> ${n.reason || n.reason_code || '–'}</p>
-            ${n.appeal_url && ['removed', 'hidden', 'timeout', 'expired', 'held'].includes(n.action) && html`<button type="button" class="btn ghost small" onClick=${() => openExternal(n.appeal_url)}><${Icon} name="external" size=${12} />${t('hub.nt.appeal', 'Appeal this decision')}</button>`}
+            ${n.appeal_url && ['removed', 'hidden', 'timeout', 'expired', 'held', 'rejected'].includes(n.action) && html`<button type="button" class="btn ghost small" onClick=${() => openExternal(n.appeal_url)}><${Icon} name="external" size=${12} />${t('hub.nt.appeal', 'Appeal this decision')}</button>`}
           </li>`)}</ol>`}
       <section class="hb-sec"><div class="pf-head"><h2>${t('hub.nt.muted', 'Muted players')}</h2><span class="pf-rule"></span></div>
         ${(mutes.data?.users || []).length ? html`<div class="hb-mutes">${mutes.data.users.map((u) => html`<div class="hb-mute-row" key=${u.id}><${HubAvatar} user=${u} size=${24} /><span class="grow">${nameOf(u)}</span>
@@ -111,6 +112,16 @@ function TitleSearch() {
     <${HubIcon} name="search" size=${14} />
     <input ref=${ref} type="search" value=${q} onInput=${(e) => setQ(e.target.value)} placeholder=${t('hub.qs.placeholder', 'Find players – “Emerald SoulLink, German, tonight”')} aria-label=${t('hub.qs.label', 'Find players')} />
     <span class="kbd" aria-hidden="true">/</span></form>`;
+}
+
+/** Imprint, privacy, terms, rules and the notice form – reachable from every Community page (§ 5 DDG, DSA Art. 11, 12, 16). */
+export function LegalLinks() {
+  const L = legalLinks();
+  const items = [['imprint', t('hub.legal.imprint', 'Imprint')], ['privacy', t('hub.legal.privacy', 'Privacy')], ['terms', t('hub.legal.terms', 'Terms of use')],
+    ['rules', t('hub.legal.rules', 'Hub rules')], ['notice', t('hub.legal.notice', 'Report illegal content')]];
+  return html`<nav class="hb-legal small faint" aria-label=${t('hub.legal.label', 'Legal')}>
+    ${items.map(([k, label], i) => html`${i ? html`<span aria-hidden="true">·</span>` : ''}<button type="button" class="hb-more" onClick=${() => openExternal(L[k])}>${label}</button>`)}
+    <span aria-hidden="true">·</span><span>${t('hub.legal.contact', 'Contact: {mail}', { mail: 'support@souldew.app' })}</span></nav>`;
 }
 
 export function CommunityView() {
@@ -147,7 +158,7 @@ export function CommunityView() {
   else if (me.error && !me.data) body = html`<${HubState} kind=${hubTrouble(me.error) === 'offline' ? 'offline' : 'error'} error=${me.error} onRetry=${me.reload} />`;
   else if (!me.data) body = html`<${HubState} />`; // loading – also the moment right after signing in, before the first answer
   else if (setupStep(me.data.settings) || p.setup === '1') {
-    return html`<div class="community hb-page">${head}<${Onboarding} me=${me.data} onDone=${(next) => { me.setData(next); if (p.setup) navigate('community', { tab }); }} /></div>`;
+    return html`<div class="community hb-page">${head}<${Onboarding} me=${me.data} onDone=${(next) => { me.setData(next); if (p.setup) navigate('community', { tab }); }} /><${LegalLinks} /></div>`;
   } else {
     const hubMe = me.data;
     const props = { params: p, me: hubMe, signedIn, channels, go };
@@ -162,6 +173,7 @@ export function CommunityView() {
   return html`<div class=${`community hb-page hb-tab-${tab}`}>
     ${head}${tabs}
     <div class="hb-body" role="tabpanel" aria-label=${labels[tab]}>${body}</div>
+    <${LegalLinks} />
     ${notices && html`<${NoticesDialog} onClose=${() => { setNotices(false); me.reload(); }} />`}
   </div>`;
 }

@@ -180,8 +180,21 @@ export function setupStep(settings) {
   return null;
 }
 
-/** The community rules page in the player's language (the German one for German, English otherwise). */
-export const rulesUrl = (lang = currentLang()) => (lang === 'de' ? 'https://souldew.app/gemeinschaftsregeln.html' : 'https://souldew.app/community-rules.html');
+/** The hub rules page in the player's language (the German one for German, English otherwise). */
+export const rulesUrl = (lang = currentLang()) => (lang === 'de' ? 'https://souldew.app/de/hub-rules.html' : 'https://souldew.app/hub-rules.html');
+/** The hub terms of use (Z3) in the player's language. */
+export const termsUrl = (lang = currentLang()) => (lang === 'de' ? 'https://souldew.app/de/nutzungsbedingungen.html' : 'https://souldew.app/terms.html');
+/** The pages the hub must link (§ 5 DDG, DSA Art. 11, 12, 16 – Z12): imprint, privacy, terms, rules, report content. */
+export function legalLinks(lang = currentLang()) {
+  const de = lang === 'de';
+  return {
+    imprint: 'https://souldew.app/impressum.html',
+    privacy: de ? 'https://souldew.app/datenschutz.html#hub' : 'https://souldew.app/privacy.html#hub',
+    terms: termsUrl(lang),
+    rules: rulesUrl(lang),
+    notice: `${rulesUrl(lang)}#notice`,
+  };
+}
 
 /** The tabs of the Community section, in order. */
 export const TABS = ['home', 'feed', 'channels', 'players', 'templates', 'hof'];

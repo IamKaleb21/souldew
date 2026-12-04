@@ -2,9 +2,10 @@
 // write, lobby seats and times, the setup step and route parameters.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   toggleReaction, shownReactions, durationText, tzLabel, messageRows, sortChannels, unreadChannels, writeBlock, seatsOf,
-  reliabilityText, whenText, isTonight, endsIn, canShare, setupStep, rulesUrl, tabOf, jsonParam, byNewest,
+  reliabilityText, whenText, isTonight, endsIn, canShare, setupStep, rulesUrl, termsUrl, legalLinks, tabOf, jsonParam, byNewest,
   TABS, SHOWN_TABS, shownTab,
 } from '../web/lib/hubview.mjs';
 
@@ -98,8 +99,20 @@ test('setup, sharing and the rules page', () => {
   assert.equal(canShare('13_15', 'public'), false);
   assert.equal(canShare('13_15', 'friends'), true);
   assert.equal(canShare('16_plus', 'public'), true);
-  assert.equal(rulesUrl('de'), 'https://souldew.app/gemeinschaftsregeln.html');
-  assert.equal(rulesUrl('fr'), 'https://souldew.app/community-rules.html');
+  // Z2: the pages that exist (the old community-rules / gemeinschaftsregeln links were 404s)
+  assert.equal(rulesUrl('de'), 'https://souldew.app/de/hub-rules.html');
+  assert.equal(rulesUrl('fr'), 'https://souldew.app/hub-rules.html');
+  assert.equal(termsUrl('de'), 'https://souldew.app/de/nutzungsbedingungen.html');
+  assert.equal(termsUrl('en'), 'https://souldew.app/terms.html');
+  assert.deepEqual(Object.keys(legalLinks('en')), ['imprint', 'privacy', 'terms', 'rules', 'notice']);
+  assert.equal(legalLinks('de').notice, 'https://souldew.app/de/hub-rules.html#notice');
+  // every linked page is in the website folder (no 404 on release)
+  for (const lang of ['en', 'de']) {
+    for (const u of Object.values(legalLinks(lang))) {
+      const file = new URL(`../site/${new URL(u).pathname.replace(/^\//, '')}`, import.meta.url);
+      assert.ok(existsSync(file), u);
+    }
+  }
 });
 
 test('route parameters: tabs and the JSON prefill FindPartner hands over', () => {

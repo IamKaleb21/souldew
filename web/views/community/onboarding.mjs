@@ -7,7 +7,7 @@ import { Icon } from '../../lib/icons.mjs';
 import { t } from '../../lib/i18n.mjs';
 import { settingsLink } from '../../lib/settingsindex.mjs';
 import { hub, hubCode, hubErrorText } from '../../lib/hubapi.mjs';
-import { setupStep, rulesUrl } from '../../lib/hubview.mjs';
+import { setupStep, rulesUrl, termsUrl } from '../../lib/hubview.mjs';
 import { HubIcon } from './parts.mjs';
 
 function Steps({ at }) {
@@ -52,7 +52,8 @@ export function Onboarding({ me, onDone }) {
     if (next) setStep(next.settings?.rules_accepted ? (next.discord_linked ? null : 'discord') : 'rules');
   };
   const accept = async () => {
-    const next = await put({ accept_rules: true });
+    // the terms version the service named (GET /v1/hub/me) – stored with the acceptance (Z3)
+    const next = await put({ accept_rules: true, terms_version: state?.terms?.version });
     if (!next) return;
     if (next.discord_linked) onDone?.(next);
     else setStep('discord');
@@ -73,11 +74,12 @@ export function Onboarding({ me, onDone }) {
       <div class="stack-s"><h2>${t('hub.ob.ageTitle', 'Welcome to the community')}</h2>
         <p class="muted hb-lede">${t('hub.ob.ageText', 'First, how old are you? It decides what you can share publicly – nothing else. We don’t ask for a birthday.')}</p></div>
       <div class="hb-age" role="group" aria-label=${t('hub.ob.ageLabel', 'Your age')}>
-        <button type="button" class="hb-age-btn" disabled=${busy} data-pad-first onClick=${() => age('13_15')}><b>${t('hub.ob.age1315', '13 – 15')}</b><span class="small muted">${t('hub.ob.age1315Hint', 'Friends see your runs; nothing public')}</span></button>
+        <button type="button" class="hb-age-btn" disabled=${busy} data-pad-first onClick=${() => age('13_15')}><b>${t('hub.ob.age1315', '13 – 15')}</b><span class="small muted">${t('hub.ob.age1315Hint', 'Comments, pinboard, lobbies and channels; nothing public, and no run chronicle, feed or live watching – under 16 those would need your parents’ OK')}</span></button>
         <button type="button" class="hb-age-btn" disabled=${busy} onClick=${() => age('16_plus')}><b>${t('hub.ob.age16', '16 or older')}</b><span class="small muted">${t('hub.ob.age16Hint', 'You choose what’s public')}</span></button>
         <button type="button" class="hb-age-btn quiet" disabled=${busy} onClick=${() => age('under_13')}><b>${t('hub.ob.ageUnder', 'Under 13')}</b></button>
       </div></div>`}
     ${step === 'rules' && html`<div class="stack-l">
+      ${state?.terms?.update && html`<p class="notice small" role="status">${t('hub.ob.termsChanged', 'The terms of use or the rules have changed. Please read them and accept the new version to keep posting.')}</p>`}
       <div class="stack-s"><h2>${t('hub.ob.rulesTitle', 'A few rules, so it stays fun')}</h2>
         <p class="muted hb-lede">${t('hub.ob.rulesText', 'The channels are shared with the souldew Discord and the same mod team looks after both.')}</p></div>
       <ul class="hb-rules-short">
@@ -87,14 +89,15 @@ export function Onboarding({ me, onDone }) {
         <li><${HubIcon} name="hourglass" size=${14} />${t('hub.ob.r4', 'New here? Links and pictures unlock after your first 7 days.')}</li>
         <li><${HubIcon} name="flag" size=${14} />${t('hub.ob.r5', 'See something wrong? Report it – the person never learns who did.')}</li>
       </ul>
-      <button type="button" class="btn ghost small hb-rules-link" onClick=${() => openExternal(rulesUrl())}><${Icon} name="external" size=${12} />${t('hub.ob.readAll', 'Read the full community rules')}</button>
+      <div class="row wrap"><button type="button" class="btn ghost small hb-rules-link" onClick=${() => openExternal(rulesUrl())}><${Icon} name="external" size=${12} />${t('hub.ob.readAll', 'Read the full community rules')}</button>
+        <button type="button" class="btn ghost small hb-rules-link" onClick=${() => openExternal(termsUrl())}><${Icon} name="external" size=${12} />${t('hub.ob.readTerms', 'Read the terms of use')}</button></div>
       <label class="hb-agree"><input type="checkbox" checked=${agree} data-pad-first onChange=${(e) => setAgree(e.target.checked)} />
-        <span>${t('hub.ob.agree', 'I’ve read the community rules and stick to them.')}</span></label>
+        <span>${t('hub.ob.agreeTerms', 'I’ve read the terms of use and the community rules and accept them.')}</span></label>
       <div class="row"><button type="button" class="btn primary" disabled=${!agree || busy} onClick=${accept}>${t('hub.ob.join', 'Join the community')}</button></div>
     </div>`}
     ${(step === 'discord' || !step) && html`<div class="stack-l">
       <div class="stack-s"><h2>${t('hub.ob.discordTitle', 'One more thing for the channels')}</h2>
-        <p class="muted hb-lede">${t('hub.ob.discordText', 'Messages you write show up on the souldew Discord under your Discord name, so posting needs your Discord account linked. Reading, lobbies, the feed and everything else work without it.')}</p></div>
+        <p class="muted hb-lede">${t('hub.ob.discordText2', 'Messages you write show up on the souldew Discord under your souldew name and picture, so posting needs your Discord account linked. Reading, lobbies and everything else work without it.')}</p></div>
       <div class="row"><button type="button" class="btn primary" data-pad-first onClick=${() => navigate('settings', settingsLink('account'))}><${Icon} name="discord" size=${14} />${t('hub.ob.linkDiscord', 'Link Discord under Settings › Account')}</button>
         <button type="button" class="btn ghost" onClick=${() => onDone?.(state)}>${t('hub.ob.later', 'Later – take me in')}</button></div>
     </div>`}

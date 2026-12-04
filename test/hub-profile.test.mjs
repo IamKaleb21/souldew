@@ -46,6 +46,9 @@ test('privacy: under 16 nothing public can be picked – it stays in the list, s
   assert.equal(S.hubPatch(young, 'chronicle', 'public'), null);
   assert.equal(S.hubPatch(young, 'wall', 'public'), null);
   assert.equal(S.hubPatch(young, 'public_profile', true), null);
+  assert.equal(S.hubPatch(young, 'live_watch', 'public'), null);
+  assert.deepEqual(S.hubPatch(young, 'live_watch', 'friends'), { live_watch: 'friends' });
+  assert.deepEqual(S.hubPatch({ age_band: '16_plus' }, 'live_watch', 'public'), { live_watch: 'public' });
   assert.deepEqual(S.hubPatch(young, 'chronicle', 'friends'), { chronicle: 'friends' });
   assert.deepEqual(S.hubPatch(young, 'public_profile', false), { public_profile: false });
   assert.deepEqual(S.hubPatch({ age_band: '16_plus' }, 'wall', 'public'), { wall: 'public' });

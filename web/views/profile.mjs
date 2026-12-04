@@ -5,7 +5,7 @@
 // views/profileedit.mjs (banner, frame, nameplate, accent, name & status, title, showcase layout, trophies, most
 // trusted, favourite game, who sees what), one Save / Cancel; souldew+ items can be tried on by everyone, never pushed.
 // The Community's parts (views/profilehub.mjs): the run chronicle with records, the comment wall, Live · Watch, Share
-// and – on someone else's profile – the ⋯ menu with Report, Mute and Block.
+// and – on someone else's profile – the ⋯ menu with Report, Mute and Block; the pinboard (views/pinboard.mjs).
 import { html, useState, useEffect, useMemo } from '/vendor/htm-preact.mjs';
 import { useApp, Led } from '../lib/ui.mjs';
 import { Icon } from '../lib/icons.mjs';
@@ -23,6 +23,7 @@ import { ShowcaseCase, ShowcaseLcd, ShowcaseShelf } from './showcase.mjs';
 import { ProfileEditor } from './profileedit.mjs';
 import { useHub, hubErrorText } from '../lib/hubapi.mjs';
 import { Chronicle, Wall, LiveWatch, ShareProfile, ProfileMore } from './profilehub.mjs';
+import { Pinboard } from './pinboard.mjs';
 
 const monthYear = (ms) => (ms ? new Date(ms).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' }) : '');
 const shortDate = (ms) => (ms ? new Date(ms).toLocaleDateString(document.documentElement.lang || undefined, { month: 'short', year: 'numeric' }) : '');
@@ -175,7 +176,8 @@ export function ProfileView() {
       <${ProfileMore} user=${prof} />`;
   // the Community's parts: yours once its settings are read (or say why they aren't)
   const hubParts = own && !hubMe.data ? (hubMe.error ? html`<p class="small muted" role="status">${hubErrorText(hubMe.error)}</p>` : null)
-    : html`<${Chronicle} userId=${prof.id} own=${own} name=${prof.name} hubMe=${hubMe.data} />
+    : html`<${Pinboard} userId=${prof.id} own=${own} name=${prof.name} />
+      <${Chronicle} userId=${prof.id} own=${own} name=${prof.name} hubMe=${hubMe.data} />
       <${Wall} userId=${prof.id} own=${own} name=${prof.name} me=${acct.me} hubMe=${hubMe.data} />`;
   return html`<div class="stack-l profile" style=${accent ? `--acc:${accent}` : ''}>
     ${!own && html`<nav class="pf-crumbs small" aria-label=${t('pf.crumbs', 'Breadcrumb')}><a href="#/friends">${t('nav.friends', 'Friends')}</a><span aria-hidden="true">›</span><span>${prof.name}</span></nav>`}

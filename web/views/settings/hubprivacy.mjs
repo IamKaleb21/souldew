@@ -1,5 +1,5 @@
 // Settings › Account › Community: what the Community Hub shows of you (souldew-accounts docs/HUB.md §1) – the run
-// chronicle, the friends' feed, watching your live run, the profile wall, the public profile page – and the age band
+// chronicle, the friends' feed, watching your live run, the profile wall and pinboard, the public profile page – and the age band
 // you gave when you set the community up. Everything is off or friends-only until you change it. Under 16 nothing can
 // be public: those choices stay visible, switched off, with the reason next to them – never just missing.
 import { html, useState } from '/vendor/htm-preact.mjs';
@@ -15,7 +15,7 @@ export const ageBandText = (band) => (band === '13_15' ? t('hub.set.age1315', '1
 
 /** The change to send for one setting – null for what the age band doesn't allow (the service would refuse it too). */
 export function hubPatch(settings, key, value) {
-  if (settings?.age_band === '13_15' && ((key === 'chronicle' || key === 'wall' || key === 'live_watch') && value === 'public' || key === 'public_profile' && value === true)) return null;
+  if (settings?.age_band === '13_15' && ((key === 'chronicle' || key === 'wall' || key === 'live_watch' || key === 'pinboard') && value === 'public' || key === 'public_profile' && value === true)) return null;
   return { [key]: value };
 }
 
@@ -65,6 +65,9 @@ export function HubPrivacy() {
       <label class="field"><span>${t('hub.set.wall', 'Comments on my profile')}</span>
         ${vis('wall', [['off', t('hub.set.wallOff', 'Nobody')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
         <span class="hint">${t('hub.set.wallHint', 'You can delete any comment on your profile, and report or block who wrote it.')}</span></label>
+      <label class="field"><span>${t('hub.set.pinboard', 'My pinboard')}</span>
+        ${vis('pinboard', [['off', t('hub.set.onlyMe', 'Only me')], ['friends', t('hub.set.friends', 'My friends')], ['public', t('hub.set.everyone', 'Everyone')]].map((o) => [...o, young && o[0] === 'public']))}
+        <span class="hint">${t('hub.set.pinboardHint', 'Text, ASCII art, pictures and GIFs you pin to your profile. “Everyone” needs your profile to be visible to everyone.')}</span></label>
     </div>
     <${Check} checked=${s.feed} disabled=${busy || s.chronicle === 'off'} onChange=${(v) => set('feed', v)}
       label=${t('hub.set.feed', 'Show my runs and badges in my friends’ feed')}

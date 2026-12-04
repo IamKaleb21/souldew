@@ -240,11 +240,12 @@ export const REPORT_REASONS = () => [
 const TARGET_LABEL = () => ({
   message: t('hub.rep.tMessage', 'Report this message'), comment: t('hub.rep.tComment', 'Report this comment'), run: t('hub.rep.tRun', 'Report this run'),
   lobby: t('hub.rep.tLobby', 'Report this lobby'), template: t('hub.rep.tTemplate', 'Report this rule template'), profile: t('hub.rep.tProfile', 'Report this player'),
+  pin: t('hub.rep.tPin', 'Report this pinboard block'),
 });
 
 /**
  * Report something (DSA-friendly): what it is (preview), a reason, an optional note, what happens next, and the quieter
- * way out (mute or block, the other side isn't told). target: message|comment|run|lobby|template|profile, refId: its id,
+ * way out (mute or block, the other side isn't told). target: message|comment|run|lobby|template|profile|pin, refId: its id,
  * userId: who wrote it, preview: { author, where, text }, context: a short line for the mods (the channel …).
  */
 export function ReportDialog({ target = 'message', refId, userId, preview = null, context = '', onClose }) {

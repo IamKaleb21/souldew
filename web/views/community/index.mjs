@@ -51,7 +51,7 @@ const ACTION_LABEL = () => ({
   held: t('hub.nt.held', 'Held for a check'), removed: t('hub.nt.removed', 'Removed'), restored: t('hub.nt.restored', 'Restored'),
   hidden: t('hub.nt.hidden', 'Hidden after reports'), timeout: t('hub.nt.timeout', 'Writing paused'), expired: t('hub.nt.expired', 'Removed – not checked in time'),
 });
-const KIND_LABEL = () => ({ message: t('hub.nt.kMessage', 'Your message'), comment: t('hub.nt.kComment', 'Your comment'), lobby: t('hub.nt.kLobby', 'Your lobby'), template: t('hub.nt.kTemplate', 'Your rule template'), run: t('hub.nt.kRun', 'Your run'), account: t('hub.nt.kAccount', 'Your account') });
+const KIND_LABEL = () => ({ message: t('hub.nt.kMessage', 'Your message'), comment: t('hub.nt.kComment', 'Your comment'), lobby: t('hub.nt.kLobby', 'Your lobby'), template: t('hub.nt.kTemplate', 'Your rule template'), run: t('hub.nt.kRun', 'Your run'), pin: t('hub.nt.kPin', 'Your pinboard block'), account: t('hub.nt.kAccount', 'Your account') });
 
 export function NoticesDialog({ onClose }) {
   const { toast } = useApp();

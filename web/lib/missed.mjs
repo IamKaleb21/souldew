@@ -86,6 +86,11 @@ export class MissedTracker {
       }
       this.cur[battle.kind === 'wild' ? 'wild' : 'trainer']++;
       this.cur.foe = battle.enemy;
+      // (a wild battle's Pokémon is the one most readings showed – a stray reading at its end, a party left in the heap,
+      // must not become the Pokémon asked about)
+      const k = `${battle.enemy.species}/${battle.enemy.level ?? ''}`;
+      const seen = this.cur.foes || (this.cur.foes = new Map());
+      seen.set(k, { n: (seen.get(k)?.n || 0) + 1, enemy: battle.enemy });
       if (here && !this.cur.here) this.cur.here = here;
       else if (here && !samePlace(this.cur.here, here)) this.cur.mixed = true;
       return null;
@@ -98,7 +103,8 @@ export class MissedTracker {
     for (const r of this.records) if (r.until === null) r.until = now;
     const at = c.mixed ? null : c.here || c.before;
     this.ended = { cur: c, end: now };
-    const r = wildBattle(c) && !unsure ? { id: ++this.n, foe: c.foe, from: c.from, end: now, until: null, here: at, ...(!at && this.placed ? { placeLost: true } : {}), asked: false } : null;
+    const foe = c.foes ? [...c.foes.values()].reduce((a, x) => (x.n > a.n ? x : a)).enemy : c.foe;
+    const r = wildBattle(c) && !unsure ? { id: ++this.n, foe, from: c.from, end: now, until: null, here: at, ...(!at && this.placed ? { placeLost: true } : {}), asked: false } : null;
     if (r) this.records.push(r);
     this.ended.record = r;
     this.prune();

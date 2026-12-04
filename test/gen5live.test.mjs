@@ -285,6 +285,35 @@ test('Boundless Black 2 (#18): the party Bianca\'s demo leaves in the heap never
   }
 });
 
+test('White 2: a Patrat caught – the moment the flag reads odd, the panel keeps the Patrat, never a party left in the heap (measured: Bianca\'s Lillipup)', () => {
+  // measured in White 2 (souldew's ROM matrix): right after the catch the flag read 0xFAE3 once while it still counted
+  // as the battle (a few odd reads end it), the caught Patrat's copy was one of the player's by then – and the reader
+  // took the next party in the heap for the opponent: Bianca's Lillipup from the demo, asked about as "not caught"
+  const e = findEntry(TABLE, { platform: 'nds', code: 'IRDO' });
+  const tepig = pk5({ pid: 0x5881eef1, species: 498, level: 6, hp: 25, maxHp: 25 });
+  const patrat = pk5({ pid: 0x1234abcd, species: 504, level: 3, hp: 8, maxHp: 15 });
+  const m = black2({ mons: [tepig] });
+  m.write(0x02300000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x5881eef1, species: 498, level: 6, hp: 22, maxHp: 25 })]); // the player's copy
+  m.write(0x02300400, [6, 0, 0, 0, 1, 0, 0, 0, ...patrat]); // the wild Patrat's copy
+  // a party from before, higher in the heap (Bianca's Lillipup from the demo – another trainer's, no battle of the player's)
+  m.write(0x02310000, [6, 0, 0, 0, 1, 0, 0, 0, ...pk5({ pid: 0x4beb0e08, species: 506, level: 5, hp: 19, maxHp: 19, tid: 0, sid: 0 })]);
+  const poll = (flag, state, n = 1) => {
+    m.write(0x021b5178, [flag & 0xff, flag >> 8]);
+    let fight = null;
+    for (let i = 0; i < n; i++) fight = readLiveBattle(e, m.read, T, state, readLiveParty(e, m.read, T, state).party);
+    return fight;
+  };
+  const st = {};
+  assert.equal(poll(0x2100, st, 6)?.enemy?.species, 504, 'the wild Patrat');
+  // caught: it joins the team (its copy is the player's now), the flag reads odd once
+  const CORE2 = 0x02000000 + 0x200000 + 0x19728 - 8;
+  m.write(CORE2, [6, 0, 0, 0, 2, 0, 0, 0, ...tepig, ...patrat]);
+  const odd = poll(0xfae3, st);
+  assert.equal(odd?.enemy?.species, 504, 'still the Patrat (held), not Lillipup');
+  assert.equal(odd.held, true);
+  assert.equal(poll(0xfae3, st, 3), null, 'then over');
+});
+
 test('Gen 5 level caps: the gym aces of Black/White and Black 2/White 2, then the Elite Four (#13)', () => {
   assert.equal(gymCapsFamily('pokemon-black'), 'bw');
   assert.equal(gymCapsFamily('pokemon-white-de'), 'bw');

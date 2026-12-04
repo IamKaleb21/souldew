@@ -133,6 +133,16 @@ test('a battle the reader only took off the panel because nothing changed in it 
   assert.equal(tr.due(t + MISSED_WAIT).length, 1);
 });
 
+test('the Pokémon asked about is the one most readings showed – not a stray last reading (a party left in the heap)', () => {
+  const tr = new MissedTracker();
+  let t = play(tr, [[wild(504, 8), 12], [wild(506, 19), 1]], 1000);
+  const r = tr.see(null, t, R201);
+  assert.equal(r.foe.species, 504);
+  t += MISSED_WAIT;
+  tr.newMon(t - 5000, 504);
+  assert.ok(tr.caughtAt(r), 'and its catch is found by its species');
+});
+
 test('wild or trainer: one stray reading decides nothing (Gen 4 guesses it from the battle\'s heap copies)', () => {
   assert.equal(wildBattle({ wild: 8, trainer: 1 }), true);
   assert.equal(wildBattle({ wild: 1, trainer: 8 }), false);

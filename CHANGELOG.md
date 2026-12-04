@@ -39,6 +39,10 @@
   also ROM hacks like Boundless Black 2), so the battle is known from the first moment. Where that isn't possible, a
   battle is never taken as over just because nothing happened in it for a while, and such a battle is never asked
   about. A battle reading that drops out for a moment and comes back with the same Pokémon is one battle, not two.
+- **No “not caught?” about the wrong Pokémon right after a catch.** In the moment a battle ended, souldew could take a
+  party still lying in memory for the opponent (seen in White 2: Bianca's Lillipup from the catching demo right after
+  catching a Patrat) – and then ask whether that Pokémon got away. The battle's own Pokémon is kept until the battle is
+  really over, and the question always names the Pokémon you actually fought.
 - **Boundless Black 2: your team no longer turns into Bianca's Lillipup (#18).** After Bianca's catching demo on
   Route 19 the live team could show only her Lillipup (Lv. 5) instead of your own Pokémon – and keep it. souldew now
   learns your trainer ID from your save data and never takes a party without one of your Pokémon, or a catching

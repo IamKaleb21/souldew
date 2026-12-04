@@ -14,13 +14,19 @@
     if (!form.reportValidity()) return;
     const data = new FormData(form);
     const body = {
-      url: String(data.get('url') || '').trim(),
       reason: String(data.get('reason') || ''),
       explanation: String(data.get('explanation') || '').trim(),
       good_faith: data.get('good_faith') === 'yes',
     };
-    const email = String(data.get('email') || '').trim();
-    if (email) body.email = email;
+    // a link or, for content in the app (no public link), where it is – one of them is needed (DSA Art. 16(2)(b))
+    for (const k of ['url', 'location', 'name', 'email']) {
+      const v = String(data.get(k) || '').trim();
+      if (v) body[k] = v;
+    }
+    if (!body.url && !body.location) {
+      say(form.dataset.needPlace, 'error');
+      return;
+    }
 
     button.disabled = true;
     say(form.dataset.sending, 'busy');
@@ -40,6 +46,7 @@
       const answer = await res.json().catch(() => null);
       if (res.ok && answer && answer.id) {
         form.reset();
+        // the service's confirmation of receipt (DSA Art. 16(4)) – the reference number in the page's language
         say(form.dataset.ok.replace('{id}', String(answer.id)), 'ok');
       } else if (res.status === 429) {
         say(form.dataset.busy, 'error');

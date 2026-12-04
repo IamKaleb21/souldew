@@ -65,6 +65,19 @@ The bot is a Cloudflare Worker with a Cloudflare D1 database, run by the souldew
 Anyone can read the totals: <https://api.souldew.app/presence> →
 `{"online":42,"bySystem":{…},"byMode":{…},"byVersion":{…},"updated":"…","window":180}`.
 
+### Notices and reports
+
+Three reports by different people (accounts at least 7 days old) hide an item until a moderator looks; a report as
+illegal content goes to #mod-log at once. Every reporter gets the decision as an in-app notice with the way to appeal
+(DSA Art. 16(5)). The web form (`POST /v1/dsa/notice`) answers with a confirmation and a reference number; the decision
+goes to the email address given (sent by hand until the e-mail service is set up).
+
+### Your right to object
+
+Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
+viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
+messages are mirrored included.
+
 ### Switching it off
 
 Settings › Online › **“Count me in ‘playing now’ (anonymous)”** – on by default (also in the welcome tour and on the
@@ -113,6 +126,19 @@ Only totals per day: how many apps sent the ping, how many were new, by version,
 first-use week how many were active that day (plus the sums the weekly and monthly estimates are made from). Kept 400
 days. The `day_id` is kept two days (only to count a retry once), then deleted. No IP address is stored, no body is
 logged, and nothing links one day's ping to another's. The team sees these totals on a password-protected page.
+
+### Notices and reports
+
+Three reports by different people (accounts at least 7 days old) hide an item until a moderator looks; a report as
+illegal content goes to #mod-log at once. Every reporter gets the decision as an in-app notice with the way to appeal
+(DSA Art. 16(5)). The web form (`POST /v1/dsa/notice`) answers with a confirmation and a reference number; the decision
+goes to the email address given (sent by hand until the e-mail service is set up).
+
+### Your right to object
+
+Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
+viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
+messages are mirrored included.
 
 ### Switching it off
 
@@ -164,33 +190,37 @@ The iPhone app has no hub. The API: the accounts repo's `docs/HUB.md`; the rules
 
 ### Before it opens
 
-You give an age band (`13_15` or `16_plus`, self-declared, not checked) and accept the community rules – both stored
-with the time. `under_13` is refused and nothing is stored. With `13_15` nothing can be public (public chronicle,
-public wall, public pinboard and the public web profile are refused) and the pinboard takes no pictures.
+You give an age band (`13_15` or `16_plus`, self-declared, not checked) and accept the hub's terms of use
+(<https://souldew.app/terms.html>) and the community rules – stored with the time and the version of the terms; a newer
+version asks for a new acceptance. `under_13` is refused and nothing is stored. With `13_15` nothing can be public
+(public wall, public pinboard and the public web profile are refused) and the pinboard takes no pictures, and **the
+features that rest on consent are not offered** (run chronicle, trophy list, feed, live watching, weekly-challenge
+leaderboard): under Art. 8 GDPR a consent under 16 needs the parents (Germany kept 16). The accounts service enforces it
+(`403 age_consent`), not only the app.
 
 ### What the accounts service stores – only for what you use
 
 | What | When | Kept |
 |------|------|------|
-| Run chronicle: name, game, system, mode, result, times, badges, deaths, team, graveyard (dex, nickname, level, cause, place), rules, friend partners, challenge week | when a run ends, only while the chronicle is on (default off; friends or public) | until you delete the run or the account |
+| Run chronicle: name, game, system, mode, result, times, badges, deaths, team, graveyard (dex, nickname, level, cause, place), rules, friend partners, challenge week | when a run ends, only while the chronicle is on (16+; default off; friends or public) | until you delete the run or the account |
 | Trophy list (achievement ids) | only while the chronicle is on | replaced on each upload; with the account |
 | Comments, reactions | when you write / react | until deleted (by you, the wall's or run's owner, or a moderator) or the account |
 | Pinboard blocks: text, ASCII art, picture/GIF caption, order | when you add one (default visible to friends; only me / everyone from 16 with a profile visible to everyone) | until you delete the block or the account |
 | Pinboard pictures (PNG, JPEG, WebP, GIF ≤ 2 MB, ≤ 1024 px) in a private Cloudflare R2 bucket, rebuilt without EXIF/GPS, XMP, ICC, comments; size, type, SHA-256 | when you upload one (16+, accounts older than 7 days) | with the block; an upload never pinned: 1 hour; removed by a moderator: deleted at once, its SHA-256 kept 180 days so it can't be uploaded again |
-| Feed events (badges, "used your rules") | only while the feed is on (default off) | with the account |
-| Lobbies and members | when you open / join one | closed after the start day or 7 days; with the account |
+| Feed events (badges, "used your rules") | only while the feed is on (16+; default off) | 180 days; with the account |
+| Lobbies and members | when you open / join one | closed after the start day or 7 days, deleted 30 days after closing; with the account |
 | Rule templates (own, saved copies), versions, start/finish/win counts | when you save or share one | until deleted; a shared one others saved stays in their copies as "a former trainer" |
 | Channel messages you write, read markers | when you post (needs a linked Discord account) | with the account; posted to Discord by the bot under your souldew name and picture |
-| Copy of the bridged Discord channels: Discord name, picture, text, attachment names | as Discord members write | 30 days (Discord is the archive); edits and deletes on Discord applied |
-| Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (default off; friends, or everyone from 16 – then listed under Live now) | latest only; deleted on stop or 5 minutes after the last one |
+| Copy of the bridged Discord channels: Discord name, Discord id, picture, text, attachment names | as Discord members write | 30 days (Discord is the archive); edits and deletes on Discord applied |
+| Live snapshot: run name, game, mode, place, badges, deaths, minutes, teams, board | every ~20 s while you play, only with live watching on (16+; default off; friends, or everyone – then listed under Live now) | latest only; deleted on stop or 5 minutes after the last one |
 | Live viewers: viewer account + time (only to show "N watching", never who) | when someone opens a live run | 10 minutes; deleted when live watching goes off |
 | Moments of open runs for "Right now": a badge; a death of a Pokémon of level ≥ 20 (dex, nickname, level, place, cause); challenge-mode events | only with the chronicle **public** (16+, community-visible) | 14 days |
-| Weekly challenge progress: badges, deaths (with the Discord id, to the bot's leaderboard) | while a challenge run is going, only with the chronicle on and a linked Discord account | in the bot's leaderboard for the week |
+| Weekly challenge progress: badges, deaths (with the Discord id, to the bot's leaderboard) | while a challenge run is going, only with the chronicle on (16+) and a linked Discord account | in the bot's leaderboard for the week |
 | Mutes | when you mute someone | until you unmute / the account |
-| Held items with the classifier verdict | when the filter or the classifier holds a text | until a moderator decides; unreviewed after 24 h → removed |
-| Moderation actions (held/removed/restored/hidden/timeout/expired) with reason (statement of reasons), moderator as keyed hash | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
+| Held / hidden items with the classifier verdict | when the filter or the classifier holds a text, or reports hide it | until a moderator decides – nothing is removed by time |
+| Moderation actions (held/removed/restored/hidden/timeout) with reason (statement of reasons), moderator as keyed hash; for reporters the outcome of their report (upheld/rejected) | on each action | with the account; after deletion 180 days under a keyed hash (like reports) |
 | Reports: the item and, for messages, the 5 messages before it | when someone reports | 180 days after they are resolved |
-| DSA web notices: url, reason, explanation, optional email | when someone sends the form on hub-rules.html | while needed to handle and document the notice |
+| DSA web notices: url or a description of where the content is, reason, explanation, optional name and email, receipt time, decision with reasons | when someone sends the form on hub-rules.html | 180 days |
 | Public web profile `souldew.app/u/<handle>` | only `16_plus`, only when switched on (default off) | shown while on |
 
 Counts only, no table of their own: the number of people online on the hub's home page (from the account presence of
@@ -200,19 +230,22 @@ and never shown to someone they muted or blocked (or who blocked them).
 
 ### The automated check
 
-Messages, comments, lobby and template texts that pass the word filter go to Anthropic, PBC (USA), Claude Haiku 5.5
-(`claude-haiku-5-5`) on the Anthropic Messages API: the text, its kind and for messages up to 5 earlier lines – no
-account id, name or IP. The answer is strict JSON, allow or hold plus a reason; people decide on held items. Anthropic
-doesn't train on API data under its commercial terms; the transfer to the USA rests on the EU-US Data Privacy Framework
-or standard contractual clauses (wording to be confirmed by the legal pre-check). No key, a timeout or an error → nothing
-is decided by the model: new accounts' texts are held, older accounts' texts shown and checked again later. Numbers and
-cost: the accounts repo's `docs/HUB-MODERATION.md` (OpenRouter is no longer used).
+Messages, comments, lobby and template texts that pass the word filter go to the interface of Anthropic, PBC (USA),
+Claude Haiku 5.5 (`claude-haiku-5-5`) on the Anthropic Messages API: the text, its kind and for messages up to 5 earlier
+lines (also by other people) – no account id, name or IP. The answer is strict JSON, allow or hold plus a reason; people
+decide on held items. Anthropic is our processor; by its own account it doesn't store API content by default and
+doesn't train on it; content its automated safety systems flag can be kept for up to 2 years. The transfer to the USA
+rests on the EU standard contractual clauses (with a transfer impact assessment). No key, a timeout or an error → nothing
+is decided by the model: new accounts' texts are held, older accounts' texts shown and checked again later. The souldew
+Discord bot's gateway uses the same check at Anthropic for the first messages of new Discord members (the text only).
+Numbers and cost: the accounts repo's `docs/HUB-MODERATION.md` (OpenRouter is no longer used for anything in the hub;
+the bot's separate ticket assistant still uses it and never sees hub data).
 
 ### The pinboard: no automated check
 
 Pinboard texts and pictures are **not** sent to Anthropic or any other AI service (no running API costs): texts pass
 the local word filter (and links, domains and mentions are refused), pictures only the server's own file check. A
-block someone reports three times is hidden and shown to the moderators in the souldew Discord's private #mod-log –
+block three people report (one, for sexual content) is hidden and shown to the moderators in the souldew Discord's private #mod-log –
 its text, and for a picture only a link: **the picture is not uploaded to Discord**. The link (HMAC-signed, 24 hours,
 only that picture, only while the item waits for a decision, never for Discord's link-preview crawler) opens the
 picture from the accounts service in the moderator's browser.
@@ -226,9 +259,22 @@ too. Deleting the account deletes all hub data as in the table (messages also on
 reports stay 180 days under a keyed hash. The account's data export includes the hub data, the pinboard's pictures
 included (as base64).
 
+### Notices and reports
+
+Three reports by different people (accounts at least 7 days old) hide an item until a moderator looks; a report as
+illegal content goes to #mod-log at once. Every reporter gets the decision as an in-app notice with the way to appeal
+(DSA Art. 16(5)). The web form (`POST /v1/dsa/notice`) answers with a confirmation and a reference number; the decision
+goes to the email address given (sent by hand until the e-mail service is set up).
+
+### Your right to object
+
+Processing based on legitimate interest (word filter, automated check, reports, the copy of the Discord channels, the
+viewer and online counts) can be objected to at any time at support@souldew.app (Art. 21 GDPR) – Discord members whose
+messages are mirrored included.
+
 ### Switching it off
 
-In the hub's settings: chronicle, feed and live watching off (default), wall off/friends, pinboard only me/friends, public profile off. Off applies to
+In the hub's settings: chronicle, feed and live watching off (default; under 16 always off), wall off/friends, pinboard only me/friends, public profile off. Off applies to
 what others see at once; delete runs or the account to remove what was stored.
 
 ## The Windows installer

@@ -10,12 +10,12 @@ import { api } from '../lib/api.mjs';
 import { catalog } from '../lib/data.mjs';
 import { settingsLink } from '../lib/settingsindex.mjs';
 import { slotsOf, runMode } from '/shared/slots.mjs';
-import { parseFriendQuery, shortGameName } from '/shared/social.mjs';
+import { parseFriendQuery } from '/shared/social.mjs';
 import {
   useAccount, useFriends, useInvites, useCatalog, accentHex, addFriend, answerRequest, cancelRequest, removeFriend, blockUser, report, askToJoin, profileOf,
 } from '../lib/account.mjs';
 import { inviteFriends, letIn, allowFriend, declineFriend, cancelInvite, useHostedInvites, declineInvite, freeSeats, seatsLeft } from '../lib/friendinvite.mjs';
-import { shortTitle } from '../lib/friendpresence.mjs';
+import { shortTitle, gameByTitle } from '../lib/friendpresence.mjs';
 import { coverOf } from './library.mjs';
 import { takenSlots } from './invitecode.mjs';
 import { Avatar, presenceText, canAskToJoin, Badges, CodeChip, TitlePlate, achTitle } from './social.mjs';
@@ -25,12 +25,8 @@ import { FindPartnerLink } from './findpartner.mjs';
 /** The cover of a game a friend plays (by its short title – presence carries no ids). */
 export function coverForTitle(library, title) {
   if (!title) return null;
-  // the short name ("Emerald") as this app uploads it, or the full one ("Pokémon Emerald (Version)") as other apps
-  // and older versions do – both find the game (the run history's covers were empty boxes for full names)
-  const want = shortGameName(title).toLowerCase();
-  const games = catalog().games || [];
-  const g = games.find((x) => !x.variantOf && (shortTitle({ gameId: x.id }).toLowerCase() === want || String(x.title || '').toLowerCase() === String(title).toLowerCase()))
-    || games.find((x) => shortTitle({ gameId: x.id }).toLowerCase() === want);
+  // short ("Emerald") or full names ("Pokémon Emerald") – the run history's covers were empty boxes for full ones
+  const g = gameByTitle(catalog().games, title);
   return g ? coverOf(library, { gameId: g.id }) : null;
 }
 

@@ -37,6 +37,18 @@ export function shortTitle({ gameId, hackId, title } = {}) {
 }
 
 /**
+ * The catalog game a shown title names: the short name ("Emerald") as this app uploads it, or a full one ("Pokémon
+ * Emerald", "Pokémon Emerald Version") as other apps and older versions do. Base games first, then language releases.
+ */
+export function gameByTitle(games, title) {
+  if (!title) return null;
+  const want = shortGameName(title).toLowerCase();
+  const full = String(title).toLowerCase();
+  const hit = (x) => shortTitle({ gameId: x.id }).toLowerCase() === want || String(x.title || '').toLowerCase() === full;
+  return (games || []).find((x) => !x.variantOf && hit(x)) || (games || []).find(hit) || null;
+}
+
+/**
  * The presence for the app's state: route, the running game (session.target), the open run (manifest) with its doc
  * and this computer's slot, and the slots that have somebody (views/invitecode.mjs takenSlots).
  */

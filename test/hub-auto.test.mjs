@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createHubAuto, runKey, teamOf, graveyardOf, boardOf, playMinutesOf } from '../server/lib/accounts/hub-auto.mjs';
+import { createHubAuto, runKey, teamOf, graveyardOf, boardOf, playMinutesOf, modeMoments } from '../server/lib/accounts/hub-auto.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'souldew-hubauto-'));
 test.after(() => rmSync(DIR, { recursive: true, force: true }));
@@ -31,7 +31,7 @@ const entries = {
   'area:route-101': { v: { name: 'Route 101' } },
 };
 
-function setup({ settings = {}, ready = true, list = () => [digest()] } = {}) {
+function setup({ settings = {}, ready = true, list = () => [digest()], readRun = () => ({ manifest: { id: 'a1b2c3d4', mode: 'soullink', name: 'x' }, entries }) } = {}) {
   const calls = [];
   const fail = new Map();
   let clock = NOW;
@@ -47,7 +47,7 @@ function setup({ settings = {}, ready = true, list = () => [digest()] } = {}) {
   let signed = true;
   const auto = createHubAuto({
     file: join(DIR, `auto-${Math.random().toString(36).slice(2)}.json`), call, hubMe, signedIn: () => signed, accountId: () => 'u_robin', digests: () => list(),
-    readRun: () => ({ manifest: { id: 'a1b2c3d4', mode: 'soullink', name: 'x' }, entries }), trophies: () => ['firstCatch', 'gymLeader'],
+    readRun, trophies: () => ['firstCatch', 'gymLeader'],
     gameOf: () => ({ title: 'Emerald', system: 'gba' }), speciesName: (d) => ({ 95: 'Onix' }[d] || ''), now: () => clock,
     setTimer: (fn, ms) => {
       const t = { fn, ms, unref() {} };
@@ -236,4 +236,90 @@ test('1b: a friends-only chronicle sends no deaths; live watching for everyone u
   await settle();
   await s.timers.at(-1)?.fn();
   assert.ok(s.calls.some((c) => c.path === '/v1/hub/live' && c.method === 'PUT'), 'public live watching uploads');
+});
+
+// 3.1 challenge modes in Right now: the run ended by the roulette / a boss / the bomb, the bomb costing lives, and a
+// Random link draw that took this player's Pokémon – each once, only with the runs shared with everyone
+const modeRun = (extra = {}) => ({
+  manifest: { id: 'a1b2c3d4', mode: 'soullink', name: 'x', players: { p1: {}, p2: {} } },
+  entries: {
+    rules: { v: { roulette: true, bomb: true, bombBlast: 'lives', lives: 3, randomLink: true } },
+    'enc:route-101:p1': { v: { outcome: 'caught', species: 258, at: NOW - 5000 } },
+    'enc:route-101:p2': { v: { outcome: 'caught', species: 252, at: NOW - 4000 } },
+    'enc:route-102:p1': { v: { outcome: 'caught', species: 261, at: NOW - 3000 } },
+    'enc:route-102:p2': { v: { outcome: 'caught', species: 263, at: NOW - 2000 } },
+    ...extra,
+  },
+});
+const linkDraw = (victims, at) => ({ v: { area: 'route-102', by: 'p2', diedAt: NOW + 25000, victims, seed: 's', at } });
+
+test('modeMoments: what a challenge mode set off, only this player\'s Pokémon, nothing for a run without the modes', () => {
+  assert.deepEqual(modeMoments({ manifest: { id: 'a1b2c3d4', mode: 'soullink' }, entries }, 'p1'), [], 'no 3.1 modes: nothing');
+  const run = modeRun({
+    'feed:bomb-blast-1': { v: { type: 'mode', mode: 'bomb', area: 'route-101', slot: 'p2', at: NOW + 20000 } },
+    'pair:route-102': { v: { state: 'dead', diedAt: NOW + 25000, by: 'p2' } },
+    'draw:link:route-102': linkDraw({ p1: { area: 'route-101', xEnc: { species: 258 } } }, NOW + 30000),
+    'run:status': { v: { state: 'failed', reason: 'roulette', area: 'route-101', at: NOW + 40000 } },
+  });
+  assert.deepEqual(modeMoments(run, 'p1'), [
+    { key: 'bomb-blast-1', at: NOW + 20000, mode: 'bomb', event: 'exploded', dex: 258 },
+    { key: 'link:route-102', at: NOW + 30000, mode: 'random-link', event: 'victim', dex: 258 },
+    { key: 'end:roulette', at: NOW + 40000, mode: 'roulette', event: 'pick_died', dex: 258 },
+  ]);
+  assert.deepEqual(modeMoments(run, 'p2').map((m) => m.mode), ['bomb', 'roulette'], 'p2 was not the Random link victim');
+  const undone = modeRun({ 'pair:route-102': { v: { state: 'alive' } }, 'draw:link:route-102': linkDraw({ p1: { area: 'route-101', xEnc: { species: 258 } } }, NOW + 30000) });
+  assert.deepEqual(modeMoments(undone, 'p1'), [], 'an undone death: its link draw no longer stands');
+  const boss = modeRun({ rules: { v: { bossDeath: true } }, 'run:status': { v: { state: 'failed', reason: 'boss', area: 'route-102', at: NOW } } });
+  assert.deepEqual(modeMoments(boss, 'p1'), [{ key: 'end:boss', at: NOW, mode: 'boss', event: 'ended_run', dex: 261 }]);
+});
+
+test('1b: challenge-mode moments go to Right now once each, never with a friends-only chronicle', async () => {
+  let run = modeRun();
+  const list = [digest()];
+  const s = setup({ settings: { chronicle: 'public' }, list: () => list, readRun: () => run });
+  await s.auto.tick(); // the first look
+  s.tick(60000);
+  run = modeRun({
+    'feed:bomb-blast-1': { v: { type: 'mode', mode: 'bomb', area: 'route-101', slot: 'p2', at: NOW + 20000 } },
+    'pair:route-102': { v: { state: 'dead', diedAt: NOW + 25000, by: 'p2' } },
+    'draw:link:route-102': linkDraw({ p1: { area: 'route-101', xEnc: { species: 258 } } }, NOW + 30000),
+    'run:status': { v: { state: 'failed', reason: 'roulette', area: 'route-101', at: NOW + 40000 } },
+  });
+  list[0] = digest({ status: { state: 'failed', at: NOW + 40000 } });
+  await s.auto.tick();
+  const ev = () => s.calls.filter((c) => c.path === '/v1/hub/events').map((c) => c.json);
+  assert.deepEqual(ev(), [
+    { kind: 'mode', game: 'Emerald', run_name: 'Robin & Kim', game_id: 'pokemon-emerald', mode: 'bomb', event: 'exploded', dex: 258 },
+    { kind: 'mode', game: 'Emerald', run_name: 'Robin & Kim', game_id: 'pokemon-emerald', mode: 'random-link', event: 'victim', dex: 258 },
+    { kind: 'mode', game: 'Emerald', run_name: 'Robin & Kim', game_id: 'pokemon-emerald', mode: 'roulette', event: 'pick_died', dex: 258 },
+  ], 'oldest first, no file name in the run name; a run that ended gets everything in its last look');
+  assert.ok(s.calls.some((c) => c.path === '/v1/hub/runs'), 'the run went to the chronicle');
+  await s.auto.tick();
+  assert.equal(ev().length, 3, 'the run is in the chronicle now: an ended run is not looked at again');
+  // an open run: two a look, the rest next time
+  let run3 = modeRun();
+  const list3 = [digest()];
+  const o = setup({ settings: { chronicle: 'public' }, list: () => list3, readRun: () => run3 });
+  await o.auto.tick();
+  o.tick(60000);
+  run3 = modeRun(Object.fromEntries([1, 2, 3].map((n) => [`feed:bomb-blast-${n}`, { v: { type: 'mode', mode: 'bomb', area: 'route-101', at: NOW + n * 1000 } }])));
+  await o.auto.tick();
+  assert.equal(o.calls.filter((c) => c.path === '/v1/hub/events').length, 2);
+  await o.auto.tick();
+  await o.auto.tick();
+  assert.equal(o.calls.filter((c) => c.path === '/v1/hub/events').length, 3, 'each once');
+
+  // friends-only: nothing read, nothing sent – and switching to public later doesn't send what happened meanwhile
+  let run2 = modeRun();
+  const list2 = [digest()];
+  const f = setup({ settings: { chronicle: 'friends' }, list: () => list2, readRun: () => run2 });
+  await f.auto.tick();
+  f.tick(60000);
+  run2 = modeRun({ 'feed:bomb-blast-1': { v: { type: 'mode', mode: 'bomb', area: 'route-101', at: NOW + 30000 } } });
+  await f.auto.tick();
+  assert.equal(f.calls.filter((c) => c.path === '/v1/hub/events').length, 0);
+  f.me.settings.chronicle = 'public';
+  f.tick(1000);
+  await f.auto.tick();
+  assert.equal(f.calls.filter((c) => c.path === '/v1/hub/events').length, 0, 'what happened while it was off stays unsent');
 });

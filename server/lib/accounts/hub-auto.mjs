@@ -5,6 +5,8 @@
 //   - a new badge goes to the friends' feed (feed on) and to the community's Right now (runs shared with everyone);
 //   - a death of note (a Pokémon of level 20 or more) of an open run goes to the community's Right now (runs shared
 //     with everyone – the service checks that again);
+//   - so does what a 3.1 challenge mode set off (shared/modes.mjs, same rule): the roulette's pick died, the bomb went
+//     off, this player's Pokémon was Random link's victim, a boss battle ended the run;
 //   - a run for the weekly challenge reports its badges and deaths while it is going (chronicle ≠ off; the service
 //     only passes it on with a linked Discord account);
 //   - while a run is open in the play view, a live snapshot every `every` seconds (live watch = friends or everyone),
@@ -21,12 +23,16 @@ import { hubPath } from './hub.mjs';
 import { hubReady, runBody, badgeBody, eventBody, liveBody, trophiesBody } from './hub-clean.mjs';
 import { templateFromRules } from '../../../shared/ruletemplates.mjs';
 import { withoutFileNames, shortGameName, cleanText } from '../../../shared/social.mjs';
+import { modeState, linkActive, usesNewModes } from '../../../shared/modes.mjs';
+import { slotsOf, runMode } from '../../../shared/slots.mjs';
 
 const RESULT = { won: 'won', failed: 'failed', ended: 'abandoned' };
 const BADGE_FRESH = 24 * 3600000; // a badge older than this when first noticed isn't news any more
 const BADGES_PER_TICK = 3;
 const DEATH_LEVEL = 20; // a death "of note" for the community: a Pokémon that had grown with the run
 const DEATHS_PER_TICK = 2;
+const MODES_PER_TICK = 2;
+const MODES_AT_END = 5;
 const TROPHIES_EVERY = 10 * 60000;
 const LIVE_EVERY = 20; // s – the service says how often it wants them (`every`)
 const LIVE_IDLE = 3 * 60000; // no report from the play view for this long: the run isn't open any more
@@ -66,6 +72,41 @@ export function graveyardOf(d, name = () => '') {
     const level = c.deathLevel ?? c.level;
     return { dex: c.species, ...(c.nickname ? { nick: c.nickname } : {}), ...(level ? { level } : {}), ...(cause ? { cause } : {}), ...(c.areaName ? { where: c.areaName } : {}) };
   });
+}
+
+/** A run end by a challenge mode (run:status reason) → the moment's mode and event (the app's words: hub.tk.mode.*). */
+const MODE_END = { roulette: ['roulette', 'pick_died'], boss: ['boss', 'ended_run'], bomb: ['bomb', 'exploded'] };
+
+/**
+ * What the challenge modes set off in a run (its { manifest, entries }), for the community's Right now – only what
+ * concerns the whole run or `me`'s own Pokémon: the run ended by the roulette's pick dying, by a boss battle or by the
+ * bomb; the bomb going off and costing lives (its log line `feed:bomb-blast-<seq>`); a Random link draw that took one
+ * of `me`'s Pokémon (an active `draw:link:<area>` with `me` among the victims). Never a partner's name or slot.
+ * → [{ key, at, mode, event, dex? }] oldest first; [] for a run without the 3.1 modes.
+ */
+export function modeMoments(run, me) {
+  const manifest = run?.manifest;
+  if (!manifest) return [];
+  const entries = run.entries || {};
+  const st = modeState(entries, { slots: slotsOf(manifest), mode: runMode(manifest) });
+  if (!usesNewModes(st.rules, st.mode)) return [];
+  const mine = (area) => {
+    const e = st.encs[`${area}:${me}`];
+    return e?.outcome === 'caught' && Number.isInteger(e.species) ? e.species : null;
+  };
+  const out = [];
+  const end = st.status?.state === 'failed' ? MODE_END[st.status.reason] : null;
+  if (end) out.push({ key: `end:${st.status.reason}`, at: Number(st.status.at) || st.stamp('run:status'), mode: end[0], event: end[1], dex: mine(st.status.area) });
+  for (const [k, e] of Object.entries(entries)) {
+    if (!k.startsWith('feed:bomb-blast-') || !e?.v || typeof e.v !== 'object') continue;
+    out.push({ key: k.slice(5), at: Number(e.v.at) || Number(e.t) || 0, mode: 'bomb', event: 'exploded', dex: mine(e.v.area) });
+  }
+  for (const rec of Object.values(st.draws.links)) {
+    const v = rec?.victims?.[me];
+    if (!v || !linkActive(st, rec)) continue;
+    out.push({ key: `link:${rec.area}`, at: Number(rec.at) || 0, mode: 'random-link', event: 'victim', dex: Number.isInteger(v.xEnc?.species) ? v.xEnc.species : null });
+  }
+  return out.filter((m) => m.at > 0).sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -178,10 +219,11 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
         if (!rec) {
           // first seen: a run already there before the hub (or ended before it) is history, not news
           const old = first || (d.createdAt && d.createdAt < mine.baseAt) || (d.status?.at && d.status.at < mine.baseAt);
-          rec = mine.runs[d.id] = { badges: old ? d.badges : 0, ended: old && !!d.status, deathAt: old ? now() : mine.baseAt };
+          rec = mine.runs[d.id] = { badges: old ? d.badges : 0, ended: old && !!d.status, deathAt: old ? now() : mine.baseAt, modeAt: old ? now() : mine.baseAt };
           changed = true;
         }
         rec.deathAt ??= now(); // a run noted before deaths were posted: from now on
+        rec.modeAt ??= now(); // … and before challenge-mode moments were
         let deathsLeft = DEATHS_PER_TICK;
         // new badges → the feed (only while it is on; badges earned while it's off aren't posted later)
         if (d.badges > rec.badges) {
@@ -223,6 +265,40 @@ export function createHubAuto({ file, call, hubMe, signedIn, accountId, digests,
             }
             if (upTo !== rec.deathAt) {
               rec.deathAt = upTo;
+              changed = true;
+            }
+          }
+        }
+        // what a challenge mode set off (open runs and a run that just ended by one) → Right now (runs shared with
+        // everyone; with the chronicle not public nothing is read or sent, and what happened meanwhile stays unsent)
+        if (!d.status || !rec.ended) {
+          if (set.chronicle !== 'public') rec.modeAt = Math.max(rec.modeAt, now()); // (saved with the next change)
+          else {
+            let upTo = rec.modeAt;
+            let left = d.status ? MODES_AT_END : MODES_PER_TICK; // (an ended run gets this one look only)
+            let list = [];
+            try {
+              list = modeMoments(readRun(d.id), d.me).filter((m) => m.at > rec.modeAt);
+            } catch {
+              list = [];
+            }
+            for (const m of list) {
+              if (now() - m.at < BADGE_FRESH) {
+                if (left <= 0) break;
+                left--;
+                try {
+                  await call(hubPath('/events'), { method: 'POST', json: eventBody({
+                    kind: 'mode', mode: m.mode, event: m.event, game: gameOf(d.gameId).title, game_id: d.gameId || undefined, run_name: d.name,
+                    ...(m.dex ? { dex: m.dex } : {}),
+                  }) });
+                } catch (e) {
+                  if (e?.code === 'acctOffline' || e?.status >= 500 || e?.status === 429) break;
+                }
+              }
+              upTo = m.at;
+            }
+            if (upTo !== rec.modeAt) {
+              rec.modeAt = upTo;
               changed = true;
             }
           }

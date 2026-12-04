@@ -76,10 +76,15 @@ const TeamRow = ({ team = [], dead = false, size = 36 }) => html`<span class="hb
 // ---- right now -----------------------------------------------------------------------------------------------------
 
 const TICK_ICON = { hof: 'crown', grave: 'grave', badge: 'badge', live: 'signal', template: 'scroll', death: 'grave', mode: 'dice', challenge: 'trophy' };
-/** A challenge-mode event's words: the modes' own ("roulette_died" → "the roulette's pick died"), else the plain id. */
+/** A challenge-mode event's words (server/lib/accounts/hub-auto.mjs modeMoments), else the plain ids. */
+const MODE_WORDS = {
+  'roulette:pick_died': () => t('hub.tk.modeRoulette', 'lost the roulette’s pick – run over'),
+  'bomb:exploded': () => t('hub.tk.modeBomb', 'was hit by the bomb'),
+  'random-link:victim': () => t('hub.tk.modeLink', 'lost a Pokémon to Random link'),
+  'boss:ended_run': () => t('hub.tk.modeBoss', 'fell to a boss – run over'),
+};
 function modeEventText(m) {
-  const key = `hub.tk.mode.${m.mode}.${m.event}`.replace(/[^a-z0-9_.]/gi, '_');
-  const said = t(key, '');
+  const said = MODE_WORDS[`${m.mode}:${m.event}`]?.();
   return said || t('hub.tk.modeEvent', '{mode}: {event}', { mode: m.mode.replace(/[-_]/g, ' '), event: m.event.replace(/_/g, ' ') });
 }
 function tickText(x) {
@@ -89,7 +94,7 @@ function tickText(x) {
     const head = d.level ? t('hub.tk.diedLv', 'lost {mon} (Lv. {level})', { mon: who, level: d.level }) : t('hub.tk.died', 'lost {mon}', { mon: who });
     return [head, d.where, d.count > 1 ? t('hub.tk.andMore', '+{n} more', { n: d.count - 1 }) : ''].filter(Boolean).join(' · ');
   }
-  if (x.kind === 'mode') return [modeEventText(x.mode), gameLabel(x.mode.game_id, x.mode.game), x.mode.count > 1 ? `×${x.mode.count}` : ''].filter(Boolean).join(' · ');
+  if (x.kind === 'mode') return [modeEventText(x.mode), x.mode.dex ? speciesName(x.mode.dex) : '', gameLabel(x.mode.game_id, x.mode.game), x.mode.count > 1 ? `×${x.mode.count}` : ''].filter(Boolean).join(' · ');
   if (x.kind === 'challenge') {
     const c = x.challenge;
     return [c.result === 'won' ? t('hub.tk.chWon', 'beat the weekly challenge') : t('hub.tk.chWiped', 'wiped in the weekly challenge'), t('hub.deathsN', '{count} death|{count} deaths', { count: c.deaths || 0 }), t('hub.viaDiscord', 'via Discord')].join(' · ');

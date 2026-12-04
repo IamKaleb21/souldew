@@ -31,6 +31,19 @@
   by a mode. Like every widget they follow the run, your theme, streamer mode and reduced motion. The stream API has a
   new `modes` object and events for them.
 - **Three new trophies:** House Rules (win a run with a challenge mode on), Rien ne va plus and Hot Potato.
+- **Black/White and Black 2/White 2 in German and the other languages: no more “not caught?” in the middle of a
+  battle (#21).** In a German Black 2 the question “Wild … not caught – mark an area as used?” could come up right
+  after a Poké Ball the Pokémon broke out of, while the battle was still going. souldew trusted the English games'
+  battle flag address in the other languages once it had seen the right values there by chance – and a word changing
+  there ended the battle. Now souldew reads where your own ROM keeps its battle code (from the game file, any language,
+  also ROM hacks like Boundless Black 2), so the battle is known from the first moment. Where that isn't possible, a
+  battle is never taken as over just because nothing happened in it for a while, and such a battle is never asked
+  about. A battle reading that drops out for a moment and comes back with the same Pokémon is one battle, not two.
+- **Boundless Black 2: your team no longer turns into Bianca's Lillipup (#18).** After Bianca's catching demo on
+  Route 19 the live team could show only her Lillipup (Lv. 5) instead of your own Pokémon – and keep it. souldew now
+  learns your trainer ID from your save data and never takes a party without one of your Pokémon, or a catching
+  demo's, for your team; it also finds your team behind many leftover battle copies in memory. “Reset” in the play
+  view now also makes live tracking read your team anew, like the “read again” button.
 
 ## 3.0.3
 

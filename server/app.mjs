@@ -2407,6 +2407,9 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         // (awaited: a rejection must reach the catch below – an un-awaited one is an unhandled rejection, which leaves the
         // request without an answer in the app and ends the server of the browser build)
         if (path === '/api/account/avatar') return await accounts.avatar(req, res, url);
+        // the pinboard's pictures: raw bytes both ways (server/lib/accounts/index.mjs pinUpload / pinMedia)
+        if (path === '/api/account/hub/pinboard/media') return await accounts.pinUpload(req, res);
+        if (path.startsWith('/api/account/hub/media/')) return await accounts.pinMedia(req, res, url);
         if (path === '/api/plus/previews/file' && req.method === 'GET') return await servePreview(plusPreviews, res, url);
         if (path === '/api/library/patched' && req.method === 'GET') {
           const r = preparePatchedRom(url.searchParams.get('romId'), url.searchParams.get('patchId'), () => {}, loadConfig());

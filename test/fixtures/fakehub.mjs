@@ -15,6 +15,8 @@ export function attachFakeHub(fake) {
     moments: [], pulse: { online: 0, live: 0 }, templateOfWeek: null, progress: [],
     /** the next answer of a path ({ status, code, extra? }) – once */
     fail: new Map(),
+    /** §14 the pinboard: pins per user, uploads by id ({ owner, bytes, type }); mediaType overrides the answer's type */
+    pins: new Map(), media: new Map(), mediaType: null, mediaRaw: null,
   };
   const settingsOf = (uid) => {
     if (!hub.settings.has(uid)) hub.settings.set(uid, { age_band: null, rules_accepted: false, chronicle: 'off', feed: false, live_watch: 'off', wall: 'friends', public_profile: false });
@@ -24,7 +26,7 @@ export function attachFakeHub(fake) {
   const meOf = (u) => ({ settings: settingsOf(u.id), discord_linked: true, posting: null, new_account_until: null, notices_unseen: 0, profile_url: settingsOf(u.id).public_profile ? `https://souldew.app/u/${u.handle}` : null });
   const tplView = (t, u, card) => ({ ...t, author: t.authorId ? card(fake.users.get(t.authorId)) : null, mine: t.owner === u.id, saved_by_me: false });
 
-  fake.extra = async ({ req, path, q, body, u, json, err, card }) => {
+  fake.extra = async ({ req, res, path, q, body, u, json, err, card }) => {
     if (!path.startsWith('/v1/hub/')) return false;
     hub.log.push({ method: req.method, path, query: q, body, user: u.id });
     const f = hub.fail.get(`${req.method} ${path}`);
@@ -46,6 +48,32 @@ export function attachFakeHub(fake) {
       return json(200, meOf(u)) || true;
     }
     if (!s.age_band || !s.rules_accepted) return err(403, 'hub_setup_required') || true;
+    // §14 the pinboard (only the shapes the app needs; the real checks are the service's)
+    if ((m = path.match(/^\/v1\/hub\/users\/([^/]+)\/pinboard$/)) && req.method === 'GET') {
+      const own = m[1] === u.id;
+      return json(200, { pins: hub.pins.get(m[1]) || [], visibility: 'friends', mine: own, max: 6, limits: {}, ...(own ? { media_allowed: true, media_block: null } : {}) }) || true;
+    }
+    if (path === '/v1/hub/pinboard/media' && req.method === 'POST') {
+      const id = `pmd_${randomBytes(16).toString('base64url')}`;
+      hub.media.set(id, { owner: u.id, bytes: body.bytes });
+      return json(201, { media: { id, type: 'png', width: 4, height: 4, frames: 1, bytes: body.bytes.length } }) || true;
+    }
+    if ((m = path.match(/^\/v1\/hub\/media\/(pmd_[A-Za-z0-9_-]{22})$/)) && req.method === 'GET') {
+      const md = hub.media.get(m[1]);
+      if (!md) return err(404, 'not_found') || true;
+      res.writeHead(200, { 'Content-Type': hub.mediaType || 'image/png', 'X-Content-Type-Options': 'nosniff' });
+      res.end(hub.mediaRaw || md.bytes);
+      return true;
+    }
+    if (path === '/v1/hub/pinboard' && req.method === 'POST') {
+      if (unknown(body, ['kind', 'text', 'media_id', 'caption'])) return err(400, 'unknown_field') || true;
+      const list = hub.pins.get(u.id) || [];
+      const md = body.media_id ? hub.media.get(body.media_id) : null;
+      const pin = { id: `pin_${randomBytes(16).toString('base64url')}`, kind: body.kind, text: body.text ?? body.caption ?? '', state: 'visible', position: list.length,
+        media: md ? { id: body.media_id, type: 'png', width: 4, height: 4, frames: 1, bytes: md.bytes.length } : null, at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      hub.pins.set(u.id, [...list, pin]);
+      return json(201, { pin }) || true;
+    }
     if (path === '/v1/hub/me/trophies' && req.method === 'PUT') {
       if (s.chronicle === 'off') return err(409, 'chronicle_off') || true;
       hub.trophies.set(u.id, body.ids);

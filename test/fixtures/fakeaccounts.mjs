@@ -222,7 +222,12 @@ export async function startFakeAccounts({ port = 0 } = {}) {
     const url = new URL(req.url, base);
     const path = url.pathname;
     let body = {};
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (req.method === 'POST' && path === '/v1/hub/pinboard/media' && /^application\/octet-stream/.test(req.headers['content-type'] || '')) {
+      // the pinboard's picture upload: raw bytes (souldew-accounts HUB.md §14)
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      body = { bytes: Buffer.concat(chunks) };
+    } else if (req.method !== 'GET' && req.method !== 'HEAD') {
       if (req.headers['content-length'] && Number(req.headers['content-length']) > 0 && !/^application\/json/.test(req.headers['content-type'] || '')) return err(res, 415, 'unsupported_media_type');
       try {
         body = await readBody(req);

@@ -26,7 +26,7 @@ import { join } from 'node:path';
 import { hubRoutes, createHubMe } from './hub.mjs';
 import { createTemplates } from './hub-templates.mjs';
 import { createHubAuto, appSources } from './hub-auto.mjs';
-import { reportBody } from './hub-clean.mjs';
+import { reportBody, PIN_LIMITS, MEDIA_ID, MEDIA_TYPES } from './hub-clean.mjs';
 import { DATA_DIR, DEV, SHARED_DIR } from '../paths.mjs';
 import { runDir } from '../build.mjs';
 import { catalog as gameCatalog } from '../library.mjs';
@@ -978,6 +978,74 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
     return res.end(hit.buf);
   }
 
+  // ---- the pinboard's pictures (HUB.md §14) ---------------------------------------------------------------------------
+  const PIN_MIME = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+  const pinFail = (res, status, code) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(JSON.stringify({ error: `Account service: ${code}`, code: 'acct', vars: { code } }));
+  };
+
+  /**
+   * POST /api/account/hub/pinboard/media – the picture file the page picked, as raw bytes (≤ 2 MB). Checked here by its
+   * first bytes (PNG, JPEG, WebP, GIF – never by a name or a declared type) and sent on; the service parses, strips and
+   * stores it. → { media } (the service's answer, cleaned).
+   */
+  async function pinUpload(req, res) {
+    await session.load();
+    if (req.method !== 'POST') return pinFail(res, 405, 'method_not_allowed');
+    if (!session.signedIn) return pinFail(res, 401, 'signed_out');
+    const len = Number(req.headers['content-length']);
+    if (Number.isFinite(len) && len > PIN_LIMITS.mediaBytes) return pinFail(res, 413, 'payload_too_large');
+    const parts = [];
+    let size = 0;
+    for await (const c of req) {
+      size += c.length;
+      if (size > PIN_LIMITS.mediaBytes) return pinFail(res, 413, 'payload_too_large');
+      parts.push(c);
+    }
+    const buf = Buffer.concat(parts);
+    if (!imageType(buf)) return pinFail(res, 400, 'media_rejected');
+    const r = await session.request(`${API.hub}/pinboard/media`, { method: 'POST', bytes: buf, timeout: 30000 });
+    if (r.status < 200 || r.status >= 300) {
+      const e = serviceError(r);
+      res.writeHead(e.status || 502, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ error: e.message, code: e.code, vars: e.vars }));
+    }
+    const m = r.body?.media || {};
+    const media = MEDIA_ID.test(m.id || '') && MEDIA_TYPES.includes(m.type)
+      ? { id: m.id, type: m.type, width: Number(m.width) || 1, height: Number(m.height) || 1, frames: Number(m.frames) || 1 } : null;
+    if (!media) return pinFail(res, 502, 'internal');
+    res.writeHead(201, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ media }));
+  }
+
+  /**
+   * GET /api/account/hub/media/<id> – a pinboard picture for the page's <img>: asked from the service with this
+   * session (it checks who may see it), checked again by its first bytes, served with a fixed type, nosniff, a
+   * sandboxing CSP and inline disposition. 404 for anything else.
+   */
+  async function pinMedia(req, res, url) {
+    await session.load();
+    const id = url.pathname.slice('/api/account/hub/media/'.length);
+    const fail = (status) => {
+      res.writeHead(status, { 'Cache-Control': 'no-store' });
+      res.end();
+    };
+    if (req.method !== 'GET' || !MEDIA_ID.test(id) || [...url.searchParams.keys()].length) return fail(400);
+    if (!session.signedIn) return fail(404);
+    const r = await session.request(`${API.hub}/media/${id}`, { binary: { max: PIN_LIMITS.mediaBytes } }).catch(() => ({ status: 0 }));
+    if (r.status !== 200 || !r.buf) return fail(404);
+    const type = imageType(r.buf);
+    const said = String(r.headers?.get?.('content-type') || '');
+    if (!type || type !== said || !Object.values(PIN_MIME).includes(type)) return fail(404);
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[type];
+    res.writeHead(200, {
+      'Content-Type': type, 'Content-Length': r.buf.length, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `inline; filename="pin.${ext}"`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox", 'Cache-Control': 'private, max-age=300', 'Cross-Origin-Resource-Policy': 'same-origin',
+    });
+    return res.end(r.buf);
+  }
+
   /**
    * "I'm offline now" (API.md §5.2) – the app quits, the player signs out. Without it friends would see the player
    * online for another 180 s. Best effort and bounded: it never holds the caller up longer than `ms` (a refresh of
@@ -1026,7 +1094,7 @@ export function createAccounts({ secure = null, port, emit = () => {}, openExter
   /** Reads the saved sign-in in the background (the server calls it once it is up – ./session.mjs load). */
   const loadSession = () => session.load();
 
-  return { routes, authDone, avatar, close, goOffline, diagnostics, session, setReport, loadSession, get service() { return service; } };
+  return { routes, authDone, avatar, pinUpload, pinMedia, close, goOffline, diagnostics, session, setReport, loadSession, get service() { return service; } };
 }
 
 /** The wall's version for the page's ?have=: its content only (who, which tier and look, the counts) – never `updated`. */

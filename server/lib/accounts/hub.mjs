@@ -7,6 +7,7 @@ import {
   cleanHubMe, cleanRun, cleanRunList, cleanComments, cleanComment, cleanFeedItem, cleanChannels, cleanMessages, cleanThreads, cleanMessage,
   cleanLobby, cleanPrefill, cleanChallenge, cleanLive, cleanNotices, cleanReactions, cleanBoard, cleanMoments, cleanPulse, REACTIONS, REACTION_KINDS, RUN_MODES,
   hubMeBody, trophiesBody, runBody, eventBody, liveBody, commentBody, messageBody, lobbyBody, progressBody,
+  cleanPinboard, cleanPin, pinBody, PIN_ID,
 } from './hub-clean.mjs';
 import { cleanCard } from './clean.mjs';
 import { httpError } from '../fsutil.mjs';
@@ -119,6 +120,23 @@ export function hubRoutes({ route, signedIn, call, readJson, service, hubMe, aut
   H('POST', `/runs/(${ID})/comments`, async (req, m) => ({ comment: cleanComment((await call(hubPath(`/runs/${seg(m[1])}/comments`), { method: 'POST', json: commentBody(await readJson(req)) })).comment, service) }));
   H('DELETE', `/comments/(${ID})`, async (req, m) => {
     await call(hubPath(`/comments/${seg(m[1])}`), { method: 'DELETE' });
+    return { ok: true };
+  });
+
+  // §14 the profile pinboard (pictures: index.mjs pinUpload / pinMedia – raw bytes, not JSON)
+  const PIN = PIN_ID.source.slice(1, -1);
+  H('GET', `/users/(${ID})/pinboard`, async (req, m) => cleanPinboard(await call(hubPath(`/users/${seg(m[1])}/pinboard`))));
+  H('POST', '/pinboard', async (req) => ({ pin: cleanPin((await call(hubPath('/pinboard'), { method: 'POST', json: pinBody(await readJson(req)) })).pin) }));
+  H('PUT', '/pinboard/order', async (req) => {
+    const b = await readJson(req);
+    const ids = Array.isArray(b.ids) ? b.ids : null;
+    if (!ids || ids.length > 20 || ids.some((x) => !PIN_ID.test(x || ''))) throw httpError(400, 'Invalid ids', 'acct', { code: 'invalid_field', field: 'ids' });
+    const r = await call(hubPath('/pinboard/order'), { method: 'PUT', json: { ids } });
+    return { pins: (Array.isArray(r.pins) ? r.pins.slice(0, 20) : []).map(cleanPin).filter(Boolean) };
+  });
+  H('PATCH', `/pinboard/(${PIN})`, async (req, m) => ({ pin: cleanPin((await call(hubPath(`/pinboard/${seg(m[1])}`), { method: 'PATCH', json: pinBody(await readJson(req), { partial: true }) })).pin) }));
+  H('DELETE', `/pinboard/(${PIN})`, async (req, m) => {
+    await call(hubPath(`/pinboard/${seg(m[1])}`), { method: 'DELETE' });
     return { ok: true };
   });
 

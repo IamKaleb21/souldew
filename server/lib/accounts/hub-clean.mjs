@@ -15,7 +15,7 @@ export const REACTIONS = ['gg', 'f', 'heart', 'wow', 'laugh'];
 export const REACTION_KINDS = ['run', 'message', 'comment', 'feed'];
 export const SYSTEMS = ['gb', 'gbc', 'gba', 'nds', '3ds'];
 export const RUN_MODES = ['soullink', 'nuzlocke', 'together'];
-export const REPORT_TARGETS = ['profile', 'status', 'name', 'message', 'comment', 'run', 'lobby', 'template', 'other'];
+export const REPORT_TARGETS = ['profile', 'status', 'name', 'message', 'comment', 'run', 'lobby', 'template', 'pin', 'other'];
 export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'personal_info', 'sexual', 'violence', 'self_harm', 'piracy', 'illegal', 'impersonation', 'inappropriate', 'other'];
 const SPECIES_MAX = 1025;
 
@@ -316,7 +316,8 @@ export function cleanHubMe(v, service = null) {
   return {
     settings: {
       age_band: oneOf(s.age_band, ['13_15', '16_plus']), rules_accepted: bool(s.rules_accepted), chronicle: oneOf(s.chronicle, ['off', 'friends', 'public'], 'off'),
-      feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends', 'public'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
+      feed: bool(s.feed), live_watch: oneOf(s.live_watch, ['off', 'friends', 'public'], 'off'), wall: oneOf(s.wall, ['off', 'friends', 'public'], 'friends'),
+      pinboard: oneOf(s.pinboard, ['off', 'friends', 'public'], 'friends'), public_profile: bool(s.public_profile),
     },
     discord_linked: bool(o.discord_linked), posting: posting(o.posting), new_account_until: iso(o.new_account_until), notices_unseen: n0(o.notices_unseen, 9999),
     profile_url: profileUrl(o.profile_url, service),
@@ -375,6 +376,7 @@ export function hubMeBody(b) {
   pick('chronicle', ['off', 'friends', 'public']);
   pick('live_watch', ['off', 'friends', 'public']);
   pick('wall', ['off', 'friends', 'public']);
+  pick('pinboard', ['off', 'friends', 'public']);
   pick('feed', [true, false]);
   pick('public_profile', [true, false]);
   if (!Object.keys(out).length) throw bad('settings');
@@ -712,3 +714,98 @@ export function progressBody(b) {
   if (deaths === null || deaths === undefined) throw bad('deaths');
   return { week: b.week, badges, deaths };
 }
+
+// ---- the profile pinboard (§14) --------------------------------------------------------------------------------------
+// Texts stay text: the page renders them with textContent / a <pre>, never as markup. Here they are cleaned once more
+// like the service does (controls, bidi overrides/isolates, zero-width characters out, at most 2 combining marks) and cut
+// to the contract's limits; pictures are ids of this account service, loaded through this server (/api/account/hub/media).
+export const PIN_LIMITS = { pins: 6, text: 1000, textLines: 20, asciiCols: 80, asciiRows: 40, caption: 120, mediaBytes: 2 * 1024 * 1024 };
+export const PIN_KINDS = ['text', 'ascii', 'image', 'gif'];
+export const MEDIA_TYPES = ['png', 'jpeg', 'webp', 'gif'];
+export const PIN_ID = /^pin_[A-Za-z0-9_-]{22}$/;
+export const MEDIA_ID = /^pmd_[A-Za-z0-9_-]{22}$/;
+const PIN_STRIP = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]/g;
+
+/** The characters of a pin text, cleaned (line breaks kept, tabs → spaces, ≤ 2 combining marks in a row). */
+export function pinChars(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\r\n?/g, '\n').normalize('NFC').replace(/\t/g, '    ').replace(PIN_STRIP, '').replace(/(\p{M}{2})\p{M}+/gu, '$1');
+}
+/** A text block: ≤ 1000 characters, ≤ 20 lines. */
+export function pinText(v) {
+  const s = pinChars(v).split('\n').map((l) => l.replace(/\s+$/u, '')).slice(0, PIN_LIMITS.textLines).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return Array.from(s).slice(0, PIN_LIMITS.text).join('');
+}
+/** ASCII art: whitespace kept, ≤ 80 columns × 40 rows. */
+export function pinAscii(v) {
+  const rows = pinChars(v).split('\n').map((l) => Array.from(l.replace(/\s+$/u, '')).slice(0, PIN_LIMITS.asciiCols * 3).join(''));
+  while (rows.length && !rows[0].trim()) rows.shift();
+  while (rows.length && !rows[rows.length - 1].trim()) rows.pop();
+  return rows.slice(0, PIN_LIMITS.asciiRows).join('\n');
+}
+const pinCaption = (v) => cleanText(pinChars(v), PIN_LIMITS.caption);
+
+function cleanMedia(v) {
+  const o = obj(v);
+  if (!MEDIA_ID.test(o.id || '') || !MEDIA_TYPES.includes(o.type)) return null;
+  return { id: o.id, type: o.type, width: int(o.width, 1, 1024) ?? 1, height: int(o.height, 1, 1024) ?? 1, frames: int(o.frames, 1, 1000) ?? 1, bytes: n0(o.bytes, PIN_LIMITS.mediaBytes) };
+}
+
+/** Pin (§14) → { id, kind, text, media, state, position, at, updated_at } or null. */
+export function cleanPin(v) {
+  const o = obj(v);
+  if (!PIN_ID.test(o.id || '') || !PIN_KINDS.includes(o.kind)) return null;
+  const state = oneOf(o.state, ['visible', 'hidden', 'removed'], 'visible');
+  const gone = state !== 'visible';
+  const pic = o.kind === 'image' || o.kind === 'gif';
+  const media = !gone && pic ? cleanMedia(o.media) : null;
+  if (pic && !gone && !media) return null;
+  return {
+    id: o.id, kind: o.kind, state, position: n0(o.position, 1e6), at: iso(o.at), updated_at: iso(o.updated_at), media,
+    text: gone ? '' : o.kind === 'ascii' ? pinAscii(o.text) : o.kind === 'text' ? pinText(o.text) : pinCaption(o.text),
+  };
+}
+
+/** The pinboard answer (§14). */
+export function cleanPinboard(v) {
+  const o = obj(v);
+  const l = obj(o.limits);
+  return {
+    pins: arr(o.pins, 20).map(cleanPin).filter(Boolean), visibility: oneOf(o.visibility, ['off', 'friends', 'public'], 'friends'), mine: bool(o.mine),
+    max: int(o.max, 1, 20) ?? PIN_LIMITS.pins,
+    limits: { text: int(l.text, 1, 5000) ?? PIN_LIMITS.text, ascii_cols: int(l.ascii_cols, 1, 200) ?? PIN_LIMITS.asciiCols, ascii_rows: int(l.ascii_rows, 1, 200) ?? PIN_LIMITS.asciiRows,
+      caption: int(l.caption, 1, 500) ?? PIN_LIMITS.caption, media_bytes: int(l.media_bytes, 1, 20 * 1024 * 1024) ?? PIN_LIMITS.mediaBytes },
+    media_allowed: bool(o.media_allowed), media_block: oneOf(o.media_block, ['media_age', 'media_new_account'], null),
+  };
+}
+
+/** The page's new block → the service's body. kind text/ascii need text; image/gif a media id (+ caption). */
+export function pinBody(b, { partial = false } = {}) {
+  const out = {};
+  if (!partial) {
+    if (!PIN_KINDS.includes(b.kind)) throw bad('kind');
+    out.kind = b.kind;
+  }
+  if (b.text !== undefined) {
+    if (typeof b.text !== 'string') throw bad('text');
+    const ascii = b.kind === 'ascii' || b.ascii === true;
+    const raw = pinChars(b.text);
+    const rows = raw.split('\n');
+    if (ascii ? rows.length > 200 || Array.from(raw).length > PIN_LIMITS.asciiCols * PIN_LIMITS.asciiRows * 2 : Array.from(raw).length > PIN_LIMITS.text * 2) throw bad('text');
+    if (!raw.trim()) throw bad('text');
+    out.text = raw;
+  }
+  if (b.caption !== undefined && b.caption !== null) {
+    if (typeof b.caption !== 'string' || Array.from(b.caption).length > PIN_LIMITS.caption * 2) throw bad('caption');
+    out.caption = pinCaption(b.caption);
+  }
+  if (b.media_id !== undefined) {
+    if (!MEDIA_ID.test(b.media_id || '')) throw bad('media_id');
+    out.media_id = b.media_id;
+  }
+  if (!partial && (out.kind === 'text' || out.kind === 'ascii') && out.text === undefined) throw bad('text');
+  if (!partial && (out.kind === 'image' || out.kind === 'gif') && !out.media_id) throw bad('media_id');
+  if (partial && !Object.keys(out).length) throw bad('pin');
+  return out;
+}
+

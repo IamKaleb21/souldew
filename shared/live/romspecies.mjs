@@ -293,10 +293,17 @@ export function gen5ItemNames(rom) {
     const files = listNdsFiles(rom);
     const narc = ndsFile(rom, 'a/0/0/2', files);
     if (!narc) return null;
-    const want = ['MASTERBALL', 'ULTRABALL', 'GREATBALL', 'POKEBALL'];
+    // items 1–4 (Master, Ultra, Great and Poké Ball) in every language the games came out in: a translated hack
+    // (the Spanish Boundless Black 2) writes "Ultraball", "Superball"
+    const want = [
+      ['MASTERBALL', 'MEISTERBALL'],
+      ['ULTRABALL', 'HYPERBALL'],
+      ['GREATBALL', 'SUPERBALL', 'MEGABALL'],
+      ['POKEBALL'],
+    ];
     for (const buf of parseNarc(narc)) {
       const names = gen5Messages(buf);
-      if (names.length <= 639 || !want.every((w, i) => nameKey(names[i + 1]) === w)) continue;
+      if (names.length <= 639 || !want.every((w, i) => w.includes(nameKey(names[i + 1])))) continue;
       while (names.length && !names[names.length - 1]) names.pop();
       return names.length > 639 ? names : null;
     }

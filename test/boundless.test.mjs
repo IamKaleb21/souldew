@@ -204,6 +204,19 @@ test('Boundless Black 2: held items by the names in its text (1,179 items, numbe
   assert.equal(gen5ItemNames(b2), null, 'a retail-sized item list: the app’s own names');
 });
 
+test('Boundless Black 2: a translated ROM’s item names are found too (Spanish, French, German, Italian)', () => {
+  const balls = {
+    es: ['Master Ball', 'Ultraball', 'Superball', 'Poké Ball'],
+    fr: ['Master Ball', 'Hyper Ball', 'Super Ball', 'Poké Ball'],
+    de: ['Meisterball', 'Hyperball', 'Superball', 'Pokéball'],
+    it: ['Master Ball', 'Ultra Ball', 'Mega Ball', 'Poké Ball'],
+  };
+  for (const [lang, four] of Object.entries(balls)) {
+    const rom = ndsRom({ code: 'IMWE', files: { 'a/0/0/2': narc([gen5Text(['', ...four, ...Array.from({ length: 1000 }, (_, i) => `Item ${i + 5}`)])]) } });
+    assert.equal(gen5ItemNames(rom)?.[2], four[1], lang);
+  }
+});
+
 test('Boundless Black 2: a zone whose place may lie past 255 has no place rather than the wrong one', () => {
   const z = zones();
   const map = gen5ZoneLocations(z);
@@ -312,6 +325,8 @@ test('Boundless Black 2: "souldew reads" names its level caps – its badges com
 
 // each leader's weakest team in the ROM's trainer files (Gen 5: trainer file +1 class, +3 party size; party member 8
 // bytes + 2 with items + 8 with moves, the level at +2), by the trainer names text (a string per trainer)
+// the Spanish translation's leader names (Cheren and Iris keep theirs): the caps are checked against the same leaders
+const LEADER_ES = { Hiedra: 'Roxie', Camus: 'Burgh', Camila: 'Elesa', 'Yakón': 'Clay', Gerania: 'Skyla', Lirio: 'Drayden', 'Ciprián': 'Marlon' };
 function leaderAces(rom) {
   const files = listNdsFiles(rom);
   const data = parseNarc(ndsFile(rom, 'a/0/9/1', files));
@@ -326,7 +341,7 @@ function leaderAces(rom) {
     const size = 8 + (d[0] & 2 ? 2 : 0) + (d[0] & 1 ? 8 : 0);
     let ace = 0;
     for (let k = 0; k < d[3]; k++) ace = Math.max(ace, p[k * size + 2] || 0);
-    const n = names[i];
+    const n = LEADER_ES[names[i]] || names[i];
     if (ace && (!aces[n] || ace < aces[n])) aces[n] = ace;
   }
   return aces;

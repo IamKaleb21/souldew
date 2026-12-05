@@ -13,7 +13,7 @@ import { useHub, withQuery } from '../../lib/hubapi.mjs';
 import { openWizardWithPrefill } from '../../lib/hubprefill.mjs';
 import { browseTemplates } from '../../lib/mytemplates.mjs';
 import { endsIn, sortChannels, resultText, durationText, modeName } from '../../lib/hubview.mjs';
-import { sceneFor } from '../../lib/hubscene.mjs';
+import { sceneFor, sceneParams } from '../../lib/hubscene.mjs';
 import { challengeLook, fieldOf, barHeight, weekDigest, tickerItems, liveList, isoWeekOf, weekSpan, departures } from '../../lib/hubweek.mjs';
 import { HubIcon, Cover, HubAvatar, MonSprite, ReactionBar, gameLabel, nameOf, crewText } from './parts.mjs';
 import { HubState } from './states.mjs';
@@ -168,7 +168,7 @@ export function ChallengeHero({ challenge: c, loading = false, error = null, boa
   const { navigate } = useApp();
   const look = challengeLook(c);
   if (!c) {
-    return html`<section class="hb-hero2 quiet" aria-label=${t('hub.ch.title', 'Weekly challenge')}>
+    return html`<section class="hb-hero2 quiet" aria-label=${t('hub.ch.title', 'Weekly challenge')} data-biome=${sceneParams({ biome: look.biome }).biome}>
       <div class="hb-stage"><${Scene} look=${look} />
         <div class="hb-plate screen"><div class="hb-kickline"><span class=${`led ${loading ? '' : 'on'}`} aria-hidden="true"></span><span>${t('hub.ch.titleCaps', 'WEEKLY CHALLENGE')}</span></div>
           <p class="hb-plate-note">${loading ? t('common.loading', 'Loading …') : error ? t('hub.ch.cantLoad', 'The weekly challenge didn’t load – it’s still on the souldew Discord.') : t('hub.ch.none', 'A new challenge starts on Monday.')}</p></div></div>
@@ -179,7 +179,7 @@ export function ChallengeHero({ challenge: c, loading = false, error = null, boa
   const start = () => openWizardWithPrefill({ challenge: c, mode: 'nuzlocke' }, navigate);
   const toBoard = () => navigate('community', { tab: 'hof', sub: 'challenge' });
   const ends = c.ends_at ? new Date(c.ends_at).toLocaleString(currentLang(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  return html`<section class="hb-hero2" aria-label=${t('hub.ch.title', 'Weekly challenge')} style=${`--t-accent:${look.accent}`}>
+  return html`<section class="hb-hero2" aria-label=${t('hub.ch.title', 'Weekly challenge')} style=${`--t-accent:${look.accent}`} data-biome=${sceneParams({ biome: look.biome }).biome}>
     <div class="hb-stage"><${Scene} look=${look} /><${Plate} c=${c} look=${look} /></div>
     ${board && html`<div class=${`hb-cboard ${top3 ? '' : 'no-top'}`}>
       <div class="hb-cta">
@@ -324,6 +324,7 @@ function PlayersTile({ lobbies, go }) {
 
 function ChannelsTile({ channels, go }) {
   const list = sortChannels(channels?.data?.channels || []).filter((c) => c.kind !== 'lfg');
+  if (channels?.data && !list.length) return null; // the Discord bridge is off: no chat channels, no tile
   const unread = list.reduce((s, c) => s + (Number(c.unread) || 0), 0);
   return html`<${Tile} id="channels" icon="chat" title=${t('hub.tab.channels', 'Channels')} onOpen=${() => go('channels')}
     meta=${html`${unread > 0 ? t('hub.home.unreadN', '{count} unread|{count} unread', { count: unread }) : t('hub.home.allRead', 'all read')} · <${HubIcon} name="discord" size=${12} />Discord`}>

@@ -2,6 +2,19 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## 3.2.1
+
+- **Community › Home:** the weekly challenge looks as designed in mid-size windows too – the card sits on the
+  pixel scene and Start, the field and the top 3 stay in one row (before, most laptop windows got the stacked layout).
+- **Channels:** the Discord channels are no longer mirrored into the app – the Channels tab and its tile are gone.
+  Lobbies, the weekly challenge, templates, the feed and profiles stay; the souldew Discord is where the chat is.
+
+### Windows code signing
+
+- We're still waiting for the final issue of our Windows code-signing certificate. Until it arrives, Windows
+  SmartScreen may show "Windows protected your PC" for the installer – choose "More info" › "Run anyway". The
+  update itself is the same file as on GitHub; a signed build follows as soon as the certificate is issued.
+
 ## 3.2.0
 
 - **Community hub.** A new Community entry in the side rail (a souldew account is needed; you tell your age band and

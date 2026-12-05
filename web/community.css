@@ -557,7 +557,7 @@
   box-shadow: 0 1px 0 #0006, 0 18px 40px -26px #000c; }
 .hb-stage { position: relative; display: flex; align-items: flex-start; min-height: calc(84px * var(--k)); padding: 26px; box-sizing: border-box; }
 /* the painting: 480 × 84 px at a whole factor, its right edge (the landmark) on the box's right edge, so the card always
-   lies on the calm left part (below 1120 px the card moves under the scene, where it would reach the trainer).
+   lies on the calm left part (in a narrower box the card moves under the scene before it would leave that part).
    round() keeps every painted pixel on whole CSS pixels. */
 .hb-scene { position: absolute; inset: 0; overflow: hidden; background: var(--sky, var(--lcd-1)); }
 .hb-scene-svg { position: absolute; bottom: 0; display: block; width: calc(480px * var(--k)); height: calc(84px * var(--k));
@@ -611,16 +611,39 @@
 .hb-ds { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .hb-d { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 12px; color: var(--lcd-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hb-lb-none { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--lcd-3); }
-/* a mid-size box: start + top 3 side by side, the field under them */
-@container hbhero (max-width: 1100px) {
+/* a mid-size box (900–1130 px): still start · field · top 3 in one row, the side columns a little narrower */
+@container hbhero (max-width: 1130px) {
+  .hb-cboard { grid-template-columns: 240px minmax(0, 1fr) 280px; }
+  .hb-cboard.no-top { grid-template-columns: 240px minmax(0, 1fr); }
+  .hb-cta { padding-right: 22px; }
+  .hb-field { padding: 0 22px; }
+  .hb-top3 { padding-left: 22px; }
+  /* the card a little narrower, so it stays on the scene (as designed) down to where it would leave the calm part */
+  .hb-stage { --plate-w: 360px; padding: 22px; }
+  .hb-plate-title { font-size: 26px; }
+}
+/* a narrower box: start + top 3 side by side, the field under them */
+@container hbhero (max-width: 900px) {
   .hb-cboard, .hb-cboard.no-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'cta top' 'field field'; row-gap: 16px; }
   .hb-cboard.no-top { grid-template-areas: 'cta cta' 'field field'; }
   .hb-field { padding: 14px 0 0; border: 0; border-top: 1px dashed var(--lcd-2); }
   .hb-top3 { padding-left: 24px; border-left: 1px dashed var(--lcd-2); }
 }
-/* below 1120 px the card would cover the trainer or the landmark: the scene goes on top (3×, its right part), the card
-   under it – at 2× once the box is narrower than 900 px; the board in one column below 760 px */
-@container hbhero (max-width: 1120px) {
+/* the card moves under the scene only where it would leave the calm part of the painting (lib/hubscene.mjs CALM):
+   card edge 22 + 360 px, calm part ends (480 − 100 − CALM) × 3 px left of the right edge, + 8 px air –
+   quarry 1083, coast 1047, the others 1041 px. Then the scene goes on top (3×, its right part), the card under it –
+   at 2× once the box is narrower than 900 px; the board in one column below 760 px */
+@container hbhero (max-width: 1083px) {
+  .hb-hero2[data-biome="quarry"] .hb-stage { display: block; padding: 0; min-height: 0; }
+  .hb-hero2[data-biome="quarry"] .hb-scene { position: relative; height: calc(84px * var(--k)); }
+  .hb-hero2[data-biome="quarry"] .hb-plate.screen { width: auto; border: 0; border-top: 2px solid #0a0d0a; border-radius: 0; box-shadow: none; }
+}
+@container hbhero (max-width: 1047px) {
+  .hb-hero2[data-biome="coast"] .hb-stage { display: block; padding: 0; min-height: 0; }
+  .hb-hero2[data-biome="coast"] .hb-scene { position: relative; height: calc(84px * var(--k)); }
+  .hb-hero2[data-biome="coast"] .hb-plate.screen { width: auto; border: 0; border-top: 2px solid #0a0d0a; border-radius: 0; box-shadow: none; }
+}
+@container hbhero (max-width: 1041px) {
   .hb-stage { display: block; padding: 0; min-height: 0; }
   .hb-scene { position: relative; height: calc(84px * var(--k)); }
   .hb-plate.screen { width: auto; border: 0; border-top: 2px solid #0a0d0a; border-radius: 0; box-shadow: none; }

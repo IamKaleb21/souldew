@@ -44,7 +44,7 @@ import { GuideView } from './views/guide.mjs';
 import { StreamView } from './views/stream.mjs';
 import { useStreamer } from './lib/streamer.mjs';
 import { useDiscordPrefs } from './lib/discordactivity.mjs';
-import { UpdateBanner } from './views/update.mjs';
+import { UpdateBanner, useUpdate, updatedThisLaunch } from './views/update.mjs';
 import { DeathAlert } from './views/session-info.mjs';
 import { RestartOffer, RunOverNotice } from './views/restart.mjs';
 import { WhoAmI } from './views/whoami.mjs';
@@ -70,6 +70,8 @@ import { ProfileView } from './views/profile.mjs';
 import { PlusView } from './views/plus.mjs';
 import { ThanksView } from './views/thanks.mjs';
 import { ThanksAsk } from './views/thanksask.mjs';
+import { StarAsk } from './views/starask.mjs';
+import { STAR_ASK, STAR_ASK_EVENT, countStarDay, starAskDue, quietLaunch, mayAskStar, updateCardShown, linkSessionActive, starAskDonePatch } from '/shared/starask.mjs';
 import { HandheldView } from './views/handheld.mjs';
 import { railGroups, FOOT_SECTIONS } from './lib/railnav.mjs';
 import { accountEvent, useAccount, signIn, cancelSignIn, cosmeticsPackAccess } from './lib/account.mjs';
@@ -412,6 +414,38 @@ function App() {
     whatsNewDone.current = true;
     api.post('/api/config', whatsNewSeenPatch()).then(() => reloadStatus()).catch(() => {});
   }, [status]);
+  // The one-time "Enjoying souldew? Star it on GitHub" question (shared/starask.mjs): this launch's day is counted once
+  // (a reload of the window isn't a launch); whether it may ask is decided further down, once the rest is known.
+  const starLaunch = useRef(null); // { state, tour } – this launch's count and whether it started with the welcome tour
+  const starOther = useRef(false); // another dialog came up on this launch
+  const [starAsk, setStarAsk] = useState(false);
+  const starDone = useRef(false);
+  const bootEnded = useRef(0);
+  useEffect(() => { if (!boot) bootEnded.current = Date.now(); }, [boot]);
+  useEffect(() => {
+    if (!ready || boot || !status || starLaunch.current) return;
+    let first = true;
+    try {
+      first = !sessionStorage.getItem('sl-starask-counted');
+      sessionStorage.setItem('sl-starask-counted', '1');
+    } catch {
+      // storage blocked: count it anyway
+    }
+    const state = first ? countStarDay(status.config?.starAsk) : status.config?.starAsk;
+    starLaunch.current = { state, tour: !status.config?.onboarded };
+    if (first) api.post('/api/config', { starAsk: state }).catch(() => {});
+  }, [ready, boot, status]);
+  useEffect(() => {
+    // any other dialog that opens on this launch (by the app or the player): the question waits for another day. (Watched
+    // as it opens – a dialog the page just unmounts never fires "close".)
+    const seen = new MutationObserver((list) => {
+      for (const m of list) if (m.target.tagName === 'DIALOG' && m.target.open && !m.target.classList.contains('star-ask')) starOther.current = true;
+    });
+    seen.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    const open = () => setStarAsk(true); // for trying it out: dispatchEvent(new Event('souldew:starask'))
+    addEventListener(STAR_ASK_EVENT, open);
+    return () => { seen.disconnect(); removeEventListener(STAR_ASK_EVENT, open); };
+  }, []);
   useEffect(() => {
     // for trying it out: dispatchEvent(new Event('souldew:nag'))
     const open = () => setNag({ launches: Math.max(5, (status?.config?.nag?.launches) || 5) });
@@ -1214,6 +1248,31 @@ function App() {
     lastRef.current.quit().finally(() => window.sls?.quitReady?.());
   }), []);
   fxBusy.current = playing || fs || boot || showOnboarding;
+  // the GitHub star question: a due install, a quiet launch, the library screen for a few calm seconds – checked again
+  // right before it opens; shown once, it is marked done whatever the answer
+  const update = useUpdate();
+  const starFree = () => {
+    const l = starLaunch.current;
+    return !starDone.current && !!l && mayAskStar({
+      due: starAskDue({ state: l.state, runs: status?.runs, onboarded: !!status?.config?.onboarded }),
+      quiet: quietLaunch({ tour: l.tour, whatsNew: whatsNew || whatsNewDone.current || whatsNewPending(status?.config), nag: !!nag,
+        updated: updatedThisLaunch(), otherDialog: starOther.current }),
+      route: route.route, boot, onboarding: showOnboarding, playing: !!sessionRef.current,
+      linkActive: linkSessionActive({ linkPlay, partnerOnline }), updateCard: updateCardShown(update),
+      dialogOpen: !!document.querySelector('dialog[open]'),
+    });
+  };
+  useEffect(() => {
+    if (starAsk || !starFree()) return undefined;
+    const wait = Math.max(STAR_ASK.QUIET_MS, bootEnded.current + STAR_ASK.AFTER_BOOT_MS - Date.now());
+    const id = setTimeout(() => {
+      if (!starFree()) return;
+      starDone.current = true;
+      api.post('/api/config', starAskDonePatch(starLaunch.current.state)).catch(() => {});
+      setStarAsk(true);
+    }, wait);
+    return () => clearTimeout(id);
+  }, [starAsk, status, route.route, boot, showOnboarding, session, linkPlay?.phase, partnerOnline, update?.phase, update?.update, whatsNew, nag]);
   const native = !!window.sls?.native;
   // The rail has no "Play" item: the game belongs to the section of what it plays – a run to SoulLink or Nuzlocke,
   // a game of the library (free play) to the library. That item carries the green "playing" light, and while the
@@ -1304,7 +1363,8 @@ function App() {
     <${WhoAmI} manifest=${askMe && askMe.id === runId ? askMe : null} doc=${runDoc} onPick=${(slot) => setMe(slot, askMe.id)} onClose=${() => setAskMe(null)} />
     <${LicenseNag} open=${!!nag} launches=${nag?.launches} onClose=${() => setNag(null)} />
     <${WhatsNew} open=${whatsNew} onClose=${closeWhatsNew} />
-    <${ThanksAsk} busy=${boot || playing || showOnboarding || whatsNew} />
+    <${ThanksAsk} busy=${boot || playing || showOnboarding || whatsNew || starAsk || starDone.current} />
+    <${StarAsk} open=${starAsk} onClose=${() => setStarAsk(false)} />
     ${manifest && linkPlay && !playFold && html`<${LinkBar} />`}
     <${Toasts} toasts=${toasts} dismiss=${(id) => setToasts((ts) => ts.filter((x) => x.id !== id))} />
     <${TrophyToasts} items=${trophyToasts} navigate=${navigate} dismiss=${(key) => setTrophyToasts((ts) => ts.filter((x) => x.key !== key))} />

@@ -32,7 +32,7 @@ import { bossModeAvailable } from '/shared/modes.mjs';
 import { countBout } from '../lib/modes.mjs';
 import { shiftEntry } from '/shared/live/romwram.mjs';
 import { TeamGuard } from '/shared/live/teamguard.mjs';
-import { RulesTab } from './board.mjs';
+import { RulesTab, EncounterModal } from './board.mjs';
 import { ChoicesTab } from './playtogether.mjs';
 import { LaunchStage, insertCover } from './launchstage.mjs';
 import { CartInsert } from './cartinsert.mjs';
@@ -41,7 +41,7 @@ import { play as playCue } from '../lib/sound.mjs';
 import { addSample, typicalReach, offeredSteps, beyondReach, HELD } from '../lib/reach.mjs';
 import { SlowWatch, slowTips } from '../lib/slowdown.mjs';
 import { FfScaleWatch } from '../lib/ffhint.mjs';
-import { MissedTracker, openQuestions, queueQuestions, dropQuestion, missedWait } from '../lib/missed.mjs';
+import { MissedTracker, openQuestions, queueQuestions, dropQuestion, missedWait, RECHECK_READS } from '../lib/missed.mjs';
 import { gpuBackends } from '/shared/gpu.mjs';
 import { CTR_LAYOUTS, ctrLayoutAspect } from '/shared/ctrlayout.mjs';
 import { SharedWorld, WorldToggle, WORLD_SYSTEMS, worldEnabled, setWorldEnabled, followEnabled, setFollowEnabled } from '../lib/sharedworld.mjs';
@@ -473,6 +473,13 @@ export function GameSession({ session, mode }) {
   const monKeys = useRef(null);
   const missedTr = useRef(null);
   if (!missedTr.current) missedTr.current = new MissedTracker();
+  // One more look for the team (ticket #98): X/Y and Omega Ruby/Alpha Sapphire may keep their party where souldew
+  // isn't reading while the place it reads still holds the old team – so the live loop searches the game's memory for
+  // the party when a wild battle ends, before a question is asked (MissedTracker.recheckReady) and on "I caught it".
+  // { can: this game's party can be searched for, want: when a search was asked for, start / done: the last one's }
+  const partyCheck = useRef({ can: false, want: 0, start: 0, done: 0 });
+  // "I caught it" and souldew still doesn't see it: the board's own manual entry for that area ({ area, species, q, made })
+  const [manualFor, setManualFor] = useState(null);
   const liveRead = useRef({ boxes: false, party: 0 }); // does the live read see the PC; party size (a full one sends a catch there)
   const noteMons = (mons) => {
     const known = mons.filter((m) => m?.key);
@@ -1196,6 +1203,8 @@ export function GameSession({ session, mode }) {
       const teamGuard = new TeamGuard();
       let lastTeam = null; // the team the guard let through last
       let lastBalls = 0; // when the bag was last looked at for Poké Balls
+      let fightBalls = null; // 3DS: did the bag hold a ball when this wild battle began? (false: no – #78)
+      let ballsOut = null; // 3DS: the Poké Balls in the bag, read outside battles every few seconds: { n, at }
       setFeatures(null);
       // "Re-sync from game" (the team panel, #91): the reader starts over as if the game had just been opened – the team,
       // the PC and the places souldew found them at are read anew – and the next snapshot matches the run with them (an
@@ -1305,6 +1314,19 @@ export function GameSession({ session, mode }) {
                   .then((r) => r && diag('live', { type: 'ctrPartySearch', why, ...r }), () => {});
               };
               const canSearch = entry.gen === 6 && e.watch && !inBattle && !state.g67Search && !state.ctrBagSearch && (ctrNoTeam.searches || 0) < 6;
+              // ticket #98: asked for (a wild battle ended, a question is about to be asked, "I caught it") – searched now,
+              // whatever the address read holds; readGen67 moves to a found party that has a Pokémon new to the team
+              const pc = partyCheck.current;
+              pc.can = entry.gen === 6 && !!e.watch;
+              if (pc.can && pc.want > pc.start && Date.now() - pc.start > 8000 && !inBattle && !state.g67Search && !state.ctrBagSearch && hereNow && !e.paused?.()) {
+                const start = (pc.start = Date.now());
+                ctrNoTeam.searched = start;
+                locateCtrParty(ent, { read: e.read, watch: e.watch }, state, { team: lastTeam })
+                  .then((r) => r && diag('live', { type: 'ctrPartySearch', why: 'recheck', ...r }), () => {})
+                  .finally(() => {
+                    if (pc.start === start) pc.done = Date.now();
+                  });
+              }
               if (res?.party?.length) {
                 if (ctrNoTeam.told && !ctrNoTeam.found) diag('live', { type: 'ctrTeamFound', after: Math.round((Date.now() - ctrNoTeam.since) / 1000), version: state.g67 != null ? entry.partyAddrs?.[state.g67]?.version || null : null, found: state.g67Extra?.[0]?.addr && state.g67 >= (entry.partyAddrs?.length || 0) ? state.g67Extra[0].addr : null, runs: state.ctrVersion ?? null });
                 ctrNoTeam.found = true;
@@ -1329,7 +1351,15 @@ export function GameSession({ session, mode }) {
               const seen = readLiveBattle(ent, e.read, TT, state, res.party);
               // a catching demo (an NPC's battle – Wally's, the old man's, the Dude's, Lyra's, Juniper's …) is no battle of
               // the player's: no encounter, no missed encounter, no catch chance, no cause of death – the tracker skips it
-              const fight = playerBattle(seen);
+              // a 3DS wild battle begun without a ball in the bag can't end in a catch (Omega Ruby / Alpha Sapphire: Birch's
+              // rescue on Route 101) – no "not caught?" for it and no catch chance. The bag as read outside battles just
+              // before (throwing the last ball leaves none – that battle can still be missed); unknown: as before. (#78)
+              const fight0 = playerBattle(seen);
+              if (!fight0) {
+                fightBalls = null;
+                if (ent.platform === '3ds' && isRun && Date.now() - (ballsOut?.at || 0) > 3000) ballsOut = { n: readBalls(ent, e.read, state), at: Date.now() };
+              } else if (fightBalls === null) fightBalls = !(fight0.kind === 'wild' && ballsOut?.n === 0 && Date.now() - ballsOut.at < 20000);
+              const fight = fight0 && fightBalls === false && !fight0.balls ? { ...fight0, balls: 'none' } : fight0;
               // (a Pokémon at 0 HP counts once two reads in a row say so, in a battle only one that has been out in it –
               // the tracker files deaths from this party)
               const party = confirmFaints(withBattleHp(res.party, fight, state), state, fight);
@@ -1345,6 +1375,7 @@ export function GameSession({ session, mode }) {
               // "not caught": it may still be running, #21)
               const ended = isRun ? missedTr.current.see(fight, Date.now(), hereNow, { unsure: battleEndUnsure(state) }) : null;
               if (ended) wildEndRef.current?.(ended);
+              if (ended && entry.gen === 6) partyCheck.current.want = Date.now(); // (the party looked for again – ticket #98)
               setDemo(!!seen && !fight);
               inBattle = !!seen;
               noteMons([...res.party, ...(res.boxes || []), ...(res.box || [])]);
@@ -1485,7 +1516,12 @@ export function GameSession({ session, mode }) {
     if (!isRun) return undefined;
     const id = setInterval(() => {
       const tr = missedTr.current;
-      const due = tr.due(Date.now());
+      const now = Date.now();
+      // (3DS: the question waits for one more search for the team, asked for here when its time comes near – #98)
+      const pc = partyCheck.current;
+      const from = tr.recheckFrom(now);
+      if (from && pc.want < from) pc.want = now;
+      const due = tr.due(now, pc);
       const add = due.filter((q) => askRef.current(q));
       const dupe = due.find((q) => !add.includes(q) && dupeRef.current(q));
       if (dupe && modeRef.current === 'full') flash(t('play.missedDupe', 'Wild {species} got away – dupes clause, it doesn’t count.', { species: speciesName(dupe.foe.species) }), 3500);
@@ -1496,7 +1532,35 @@ export function GameSession({ session, mode }) {
     }, 1000);
     return () => clearInterval(id);
   }, [isRun]);
-  const asked = !battle && mode === 'full' && !pendingLoad && !confirmReset && doc && manifest
+  // "I caught it" (any game): the team – and the PC where souldew reads it – is looked at again right away (on the 3DS the
+  // party is searched for anew). Found: the catch is filed the usual way and the question goes. → found
+  const caughtSaid = (q) => new Promise((resolve) => {
+    const t0 = Date.now();
+    const pc = partyCheck.current;
+    pc.want = t0;
+    const id = setInterval(() => {
+      const now = Date.now();
+      const found = missedTr.current.caughtAt(q) > 0;
+      const looked = pc.can ? pc.start >= t0 && pc.done >= pc.start && now - pc.done >= RECHECK_READS : now - t0 >= RECHECK_READS;
+      if (!found && !looked && now - t0 < 15000) return;
+      clearInterval(id);
+      if (found) {
+        setQuestions((qs) => qs.filter((x) => x !== q));
+        flash(t('play.missedFound', 'Found it – {species} counts.', { species: speciesName(q.foe.species) }), 3000);
+      }
+      resolve(found);
+    }, 250);
+  });
+  // … not found: the board's manual entry (the same dialog: dupes, rules, the partners get it with the next sync)
+  const manualDone = () => {
+    const m = manualFor;
+    setManualFor(null);
+    if (!m || !doc) return focusGame();
+    if (encounter(doc, m.area, me)) setQuestions((qs) => qs.filter((x) => x !== m.q));
+    else if (m.made) doc.set(`area:${m.area}`, null); // (an area made for it and left empty goes again)
+    focusGame();
+  };
+  const asked = !battle && mode === 'full' && !pendingLoad && !confirmReset && !manualFor && doc && manifest
     ? openQuestions(questions, { caughtAt: (q) => missedTr.current.caughtAt(q), stillOpen: (q) => askRef.current(q), areaOf: (q) => areaRef.current(q) })[0] || null
     : null;
 
@@ -1999,7 +2063,8 @@ export function GameSession({ session, mode }) {
               <button class="btn small primary" onClick=${() => { actions.confirmLoad(); focusGame(); }}>${t('play.loadConfirmYes', 'Load')}</button>
               <button class="btn small ghost" data-pad-back onClick=${() => { actions.cancelLoad(); focusGame(); }}>${t('common.cancel', 'Cancel')}</button>
             </div>`}
-            ${asked && html`<${MissedPrompt} key=${asked.id} missed=${asked.foe} here=${asked.here} onDone=${(no) => { setQuestions((qs) => (no ? dropQuestion(qs, asked, { areaOf: (q) => areaRef.current(q) }) : qs.filter((q) => q !== asked))); focusGame(); }} />`}
+            ${asked && html`<${MissedPrompt} key=${asked.id} missed=${asked.foe} here=${asked.here} onDone=${(no) => { setQuestions((qs) => (no ? dropQuestion(qs, asked, { areaOf: (q) => areaRef.current(q) }) : qs.filter((q) => q !== asked))); focusGame(); }}
+              onCaught=${() => caughtSaid(asked)} onManual=${(area, made) => setManualFor({ area, made, species: asked.foe.species, q: asked })} />`}
             ${confirmReset && html`<div class="screen-confirm" role="alertdialog" aria-live="assertive">
               <span class="grow">${t('play.resetConfirm', 'Reset the game? Unsaved progress is lost.')}</span>
               <button class="btn small primary" onClick=${() => { setConfirmReset(false); emu()?.restart(); resyncRef.current?.('reset'); revealNow(); payRef.current?.restarted(); focusGame(); }}>${t('play.resetYes', 'Reset')}</button>
@@ -2299,6 +2364,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
       ${full && html`<${Dock} side=${side} folded=${folded} onFold=${setFolded} head=${head} sections=${sections} who=${who} dockRef=${dockRef} wide=${wide} />`}
       ${partnersShown && html`<${PartnerScreens} link=${link} system=${target.system} pl=${pl} below=${tgBelow} />`}
       ${giftFor && html`<${GiftDialog} slot=${giftFor} onClose=${() => { setGiftFor(null); focusGame(); }} />`}
+      ${manualFor && me && html`<${EncounterModal} area=${manualFor.area} slot=${me} species=${manualFor.species} onClose=${manualDone} />`}
       ${watchFor && html`<${WatchModal} slot=${watchFor} onClose=${() => { setWatchFor(null); focusGame(); }} />`}
     </div>
     ${inserting && html`<${CartInsert} target=${target} color=${game?.color} sound=${status?.config?.sounds !== false}
@@ -2314,7 +2380,7 @@ ${!target.link && html`          ${btn(paused ? 'resume' : 'pause', t('keys.paus
  * areas; in games without a curated route list also every other place of the game (an area there only exists
  * once someone caught in it) and, as a last resort, a name of your own.
  */
-function MissedPrompt({ missed, here, onDone }) {
+function MissedPrompt({ missed, here, onDone, onCaught, onManual }) {
   const { doc, manifest, me, runData } = useApp();
   const gen = genOfRun(manifest, runData);
   const areas = doc && manifest ? openAreas(doc, manifest, me).filter((a) => a.key !== 'starter') : [];
@@ -2326,17 +2392,32 @@ function MissedPrompt({ missed, here, onDone }) {
   const atHere = hereKey && areas.some((a) => a.key === hereKey) ? hereKey : here && places.some((l) => l.id === here.id) ? `loc:${here.id}` : null;
   const [area, setArea] = useState(atHere || areas[0]?.key || (places[0] ? `loc:${places[0].id}` : own ? 'new' : ''));
   const [name, setName] = useState('');
+  const [looking, setLooking] = useState(false); // "I caught it": souldew is looking in the game
   if (!areas.length && !places.length && !own) return null;
-  const mark = () => {
-    let key = area;
-    if (area.startsWith('loc:')) key = areaForCatch(doc, manifest, gen, +area.slice(4));
-    else if (area === 'new') {
-      key = `custom-${Date.now().toString(36)}`;
-      doc.set(`area:${key}`, { name: name.trim(), order: Date.now() });
+  // the area chosen → [its key, made just now] (a place of the game and a name of your own become an area)
+  const areaKey = () => {
+    if (area.startsWith('loc:')) {
+      const had = !!doc.get(`area:${areaForCatch(doc, manifest, gen, +area.slice(4), { create: false })}`, null);
+      const key = areaForCatch(doc, manifest, gen, +area.slice(4));
+      return [key, !had && !!doc.get(`area:${key}`, null)];
     }
-    markMissed(doc, manifest, key, me, { species: missed.species, by: me, asked: true });
+    if (area !== 'new') return [area, false];
+    const key = `custom-${Date.now().toString(36)}`;
+    doc.set(`area:${key}`, { name: name.trim(), order: Date.now() });
+    return [key, true];
+  };
+  const mark = () => {
+    markMissed(doc, manifest, areaKey()[0], me, { species: missed.species, by: me, asked: true });
     onDone(false);
   };
+  // "I caught it": looked for at once; still not in the game → the manual entry, with this Pokémon filled in
+  const caught = async () => {
+    setLooking(true);
+    if (await onCaught?.()) return; // (found: the question goes)
+    setLooking(false);
+    onManual?.(...areaKey());
+  };
+  const blocked = !area || (area === 'new' && !name.trim());
   return html`<div class="screen-confirm" role="group" data-pad-layer aria-live="polite" aria-label=${t('play.missedAria', 'Missed encounter')}>
     <span>${t('play.missedAsk', 'Wild {species} not caught – mark an area as spent?', { species: speciesName(missed.species) })}</span>
     <select value=${area} aria-label=${t('play.missedArea', 'Area')} onChange=${(e) => setArea(e.target.value)}>
@@ -2346,8 +2427,9 @@ function MissedPrompt({ missed, here, onDone }) {
     </select>
     ${area === 'new' && html`<input type="text" maxLength="40" value=${name} placeholder=${t('play.missedName', 'Name of the area')} aria-label=${t('play.missedName', 'Name of the area')}
       onInput=${(e) => setName(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && name.trim()) mark(); }} />`}
-    <button class="btn small primary" disabled=${!area || (area === 'new' && !name.trim())} onClick=${mark}>${t('play.missedMark', 'Mark as spent')}</button>
-    <button class="btn small ghost" data-pad-back onClick=${() => onDone(true)}>${t('play.missedNo', 'No – doesn’t count')}</button>
+    <button class="btn small primary" disabled=${blocked || looking} onClick=${mark}>${t('play.missedMark', 'Mark as spent')}</button>
+    <button class="btn small" disabled=${blocked || looking} aria-busy=${looking ? 'true' : 'false'} onClick=${caught}>${looking ? t('play.missedLooking', 'Looking in your game…') : t('play.missedCaught', 'I caught it')}</button>
+    <button class="btn small ghost" data-pad-back disabled=${looking} onClick=${() => onDone(true)}>${t('play.missedNo', 'No – doesn’t count')}</button>
   </div>`;
 }
 

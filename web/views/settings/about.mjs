@@ -2,6 +2,7 @@
 import { html, useState, useEffect } from '/vendor/htm-preact.mjs';
 import { openExternal, saveDiagnostics } from '../../lib/ui.mjs';
 import { LINKS } from '../../lib/links.mjs';
+import { legalLinks } from '../../lib/hubview.mjs';
 import { Icon } from '../../lib/icons.mjs';
 import { t, currentLang } from '../../lib/i18n.mjs';
 import { api } from '../../lib/api.mjs';
@@ -151,6 +152,10 @@ export function AboutSection({ cfg, status, save }) {
           <button class="btn small" onClick=${() => openExternal(LINKS.issues)}><${Icon} name="external" size=${14} />${t('set.reportBug', 'Report a bug')}</button>
           <button class="btn small" onClick=${() => openExternal(LINKS.coffee)}><${Icon} name="coffee" size=${14} />${t('rail.coffee', 'Buy me a coffee')}</button>
           <a class="btn small" href="#/thanks"><${Icon} name="heart" size=${14} />${t('thanks.who', 'Who supports souldew')}</a>
+        </div>
+        <div class="row small">
+          ${[['imprint', t('hub.legal.imprint', 'Imprint')], ['privacy', t('hub.legal.privacy', 'Privacy')], ['terms', t('hub.legal.terms', 'Terms of use')], ['rules', t('hub.legal.rules', 'Hub rules')], ['notice', t('hub.legal.notice', 'Report illegal content')]]
+            .map(([k, label]) => html`<button class="btn ghost small" onClick=${() => openExternal(legalLinks()[k])}><${Icon} name="external" size=${12} />${label}</button>`)}
         </div>
       </div><//>
       <${Item} id="nag"><${Check} checked=${cfg.nagOff !== true} onChange=${(v) => save({ nagOff: !v })}

@@ -64,6 +64,8 @@ import { TrophiesView, TrophyToasts } from './views/trophies.mjs';
 import { syncTrophies, rememberSlots, watchRun, onTrophyUnlock } from './lib/trophies.mjs';
 import { runStarted } from '/shared/trophies.mjs';
 import { FriendsView } from './views/friends.mjs';
+import { CommunityView } from './views/community/index.mjs';
+import { useHubBadge } from './lib/hubapi.mjs';
 import { ProfileView } from './views/profile.mjs';
 import { PlusView } from './views/plus.mjs';
 import { ThanksView } from './views/thanks.mjs';
@@ -144,7 +146,8 @@ function useRoute() {
     return () => removeEventListener('hashchange', on);
   }, []);
   const navigate = useCallback((route, params = {}) => {
-    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== false)).toString(); // '' is kept: `new=` means "pick a game"
+    // (an object – the Community's prefill from "Find a partner" – travels as JSON; views/community reads it back)
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== false).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v])).toString(); // '' is kept: `new=` means "pick a game"
     location.hash = `#/${route}${q ? `?${q}` : ''}`;
   }, []);
   return [r, navigate];
@@ -1137,6 +1140,8 @@ function App() {
   const warnCount = runDoc ? checkCount + inbox.inbox.length + inbox.alerts.length : 0;
   // the souldew account (lib/socialapp.mjs): presence, notices, the Friends entry – nothing at all while signed out
   const social = useSocial({ ready, route, session, manifest, doc: runDoc, me, linkStatus, toast, navigate });
+  // the Community entry's badge: channels with something new + notices from the mod team (lib/hubapi.mjs)
+  const hubBadge = useHubBadge(!!social.signedIn);
   const ctx = {
     status, reloadStatus, library, reloadLibrary, runId, setRunId, manifest, missingRun, reloadManifest, doc: runDoc, docVersion, runData, me, setMe,
     navigate, route, link: linkRef.current, linkStatus, linkPlay, linkSessions: linkPlayRef.current, partnerOnline, onlineSlots, connect, disconnect, inbox, setInbox, applySnap, revealDeaths, ballsSeen, toast, liveInfo,
@@ -1156,7 +1161,7 @@ function App() {
     return html`<div class="boot"><div class="boot-screen"></div></div>`;
   }
   const showOnboarding = !!status && !status.config?.onboarded;
-  const View = { library: LibraryView, soullink: SoulLinkView, nuzlocke: NuzlockeView, play: PlayView, link: LinkView, stream: StreamView, trophies: TrophiesView, settings: SettingsView, guide: GuideView, friends: FriendsView, profile: ProfileView, plus: PlusView, thanks: ThanksView, handheld: HandheldView }[route.route] || LibraryView;
+  const View = { library: LibraryView, soullink: SoulLinkView, nuzlocke: NuzlockeView, play: PlayView, link: LinkView, stream: StreamView, trophies: TrophiesView, settings: SettingsView, guide: GuideView, friends: FriendsView, community: CommunityView, profile: ProfileView, plus: PlusView, thanks: ThanksView, handheld: HandheldView }[route.route] || LibraryView;
   const names = runDoc ? getPlayers(runDoc, manifest) : null;
   // Fullscreen – the window's (macOS: green button, Windows: F11) or the game's (F): the side rail folds away, the game gets the room
   const [winFs, setWinFs] = useState(false);
@@ -1231,6 +1236,9 @@ function App() {
     { id: 'link', label: t('nav.link', 'Connection'), icon: 'signal', accent: '#6f9bff' },
     // signed in only: the souldew account's friends (green: how many are online; the badge: requests and invites)
     ...(social.signedIn ? [{ id: 'friends', label: t('nav.friends', 'Friends'), icon: 'friends', accent: '#6fb39b', online: social.online, count: social.toAnswer, countHint: t('nav.friendsHint', 'Friend requests and invites') }] : []),
+    // the Community Hub (views/community): signed in or not – signed out it says what it is; the badge: channels with
+    // something new + notices from the mod team
+    { id: 'community', label: t('nav.community', 'Community'), icon: 'community', accent: '#e1b05a', count: hubBadge, countHint: t('nav.communityHint', 'New in the channels and notices') },
     { id: 'stream', label: t('nav.stream', 'Stream'), icon: 'stream', accent: '#ff5b6e', onAir: streamer },
     { id: 'trophies', label: t('nav.trophies', 'Trophies'), icon: 'trophy', accent: '#e7c24f' },
     { id: 'settings', label: t('nav.settings', 'Settings'), icon: 'gear', accent: '#9a8ee6' },

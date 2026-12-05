@@ -2,6 +2,46 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## 3.2.0
+
+- **Community hub.** A new Community entry in the side rail (a souldew account is needed; you tell your age band and
+  accept the community rules once – under 13 it stays closed, 13–15 nothing of yours can be public):
+  - **Home:** the weekly challenge with its pixel scene, the field and the top 3, a "Right now" ticker of the
+    community (finished runs, wipes, badges, deaths of note and what a challenge mode set off – the roulette's pick
+    died, the bomb went off, Random link took a Pokémon, a boss ended a run), Live now, the departures board of lobbies,
+    channel previews and the template of the week.
+  - **Channels:** #general, #help, #runs-showcase and #lfg of the souldew Discord, in the app – the same messages and
+    the same mod team; writing needs a linked Discord account.
+  - **Find players:** lobbies with seats, languages, time zone, schedule and rules, a quick search in five languages,
+    the host's reliability, mirrored to Discord #lfg; joining fills in the run assistant.
+  - **Rule templates:** save a run's rules (challenge modes included) under a name – on this computer when signed
+    out, synced when signed in, private, for friends or for everyone – and load one as the assistant's first step or
+    for a lobby; a lobby says when its rules changed from the template.
+  - **Feed and live watching:** your friends' finished runs and badges; watch a friend's run live (Settings ›
+    Account › Community: nobody, friends, or everyone from 16).
+  - **Profile:** a run chronicle (All / SoulLink / Nuzlocke) with records, comments, and a pinboard of up to six
+    blocks – text, ASCII art, a picture or a GIF – edited right on the profile; Report, Mute and Block on someone
+    else's.
+  Everything is off until you switch it on. Moderation: a word filter for everything, an automatic check of messages,
+  comments, lobby and template texts that only holds them back, reports, and in the hub the moderators decide; a ban or
+  timeout on the souldew Discord server pauses your posting in the hub too, with its own note in the channels. What
+  is stored and why:
+  [privacy policy, section 3.9](https://souldew.app/privacy.html#hub) and the
+  [hub rules](https://souldew.app/hub-rules.html).
+  Safety for younger players: before a 13- to 15-year-old joins a lobby, a short note says what to keep in mind
+  (strangers, no personal info or contacts, Report) – their own lobbies aren't posted on Discord; after "Under 13" the
+  age question stays closed on this computer for 24 hours; the report dialog names free help (Nummer gegen Kummer
+  116 111, JUUUPORT, jugendschutz.net, Internet-Beschwerdestelle).
+- **Daily usage statistics: only if you switch them on.** The anonymous once-a-day count (3.0.1) now has its own
+  switch in Settings › Online and the welcome tour, and is off by default – also if you used souldew before. Off
+  deletes the small list of dates it keeps on your computer. "Count me in 'playing now'" is unchanged.
+
+### Windows code signing
+
+- We're still waiting for the final issue of our Windows code-signing certificate. Until it arrives, Windows
+  SmartScreen may show "Windows protected your PC" for the installer – choose "More info" › "Run anyway". The
+  update itself is the same file as on GitHub; a signed build follows as soon as the certificate is issued.
+
 ## 3.1.0
 
 - **Challenge modes.** A new step in the run assistant, right after the rules, collects optional twists for a run –

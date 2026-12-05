@@ -685,11 +685,15 @@ function RoutesTab() {
   </div>`;
 }
 
-function EncounterModal({ area, slot, onClose }) {
+/**
+ * A player's encounter of an area, entered by hand. Also the play view's "I caught it" when souldew still can't see the
+ * catch (`species`: the Pokémon of that battle, filled in).
+ */
+export function EncounterModal({ area, slot, onClose, species: given = null }) {
   const { doc, manifest, me, runData, inbox, setInbox } = useApp();
   const existing = doc.get(`enc:${area}:${slot}`, null);
   const [outcome, setOutcome] = useState(existing?.outcome || 'caught');
-  const [species, setSpecies] = useState(existing?.species || null);
+  const [species, setSpecies] = useState(existing?.species || given || null);
   const [nickname, setNickname] = useState(existing?.nickname || '');
   const [level, setLevel] = useState(existing?.level || '');
   const [shiny, setShiny] = useState(!!existing?.shiny);

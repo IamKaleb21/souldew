@@ -2,6 +2,28 @@
 
 `npm run release` takes the release notes from the section of the version being released.
 
+## 3.2.2
+
+- **X/Y and Omega Ruby/Alpha Sapphire: catches are counted again** (ticket #98, thanks to players on Discord). For some
+  players the first catch of every new area wasn't counted, and a minute later souldew asked "not caught – mark an area
+  as spent?". souldew was reading a copy of your team that the game had stopped updating, and only looked for the real
+  one when it found no team at all. Now it looks for your team again whenever a wild battle ends and before it asks,
+  and as soon as it finds the team with your catch in it, it reads it there.
+- **"I caught it" on the "not caught?" question** (all games). souldew looks at your team again right away; if the catch
+  is there it counts as usual, if not, the board's "Caught" entry opens for that area with the Pokémon filled in – the
+  same rules and the same sync with your partners as entering it on the board.
+- **No "not caught?" for a battle you couldn't catch in.** A wild battle that starts without a single Poké Ball in your
+  bag – Birch's rescue on Route 101 in Omega Ruby/Alpha Sapphire and Ruby/Sapphire/Emerald, the very first fights – is
+  never asked about. If you throw your last ball in a battle, that battle can still be missed as before. Thanks to
+  @QuantumBoy-729 for the idea and the 3DS diagnostics (#78).
+- **Run & Bun and Unbound: Alolan forms are shown as Alolan.** These hacks store each Alolan form as a Pokémon of its own
+  with the same name, so an Alolan Sandshrew showed up as a Kanto one. souldew now tells them apart by their types
+  (all 18 Alolan forms in Run & Bun 1.07 and Unbound 2.1.1); the rules still count them as their species. Megas,
+  Galarian forms and the unmodified games are unchanged.
+- **Enjoying souldew?** Once, after you've played on a few different days, souldew asks whether you'd like to star it
+  on GitHub – a star helps other players find it. Whatever you answer, it never asks again. Help › "Star souldew on
+  GitHub" is there any time.
+
 ## 3.2.1
 
 - **Community › Home:** the weekly challenge looks as designed in mid-size windows too – the card sits on the

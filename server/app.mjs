@@ -24,6 +24,7 @@ import { shinySupport, isOriginalRom } from './lib/shiny.mjs';
 import { packFormatState, packMinVersion } from '../shared/runpack.mjs';
 import { okLibraryId } from '../shared/playtogether.mjs';
 import { isHostKey, unsigned } from '../shared/hostrules.mjs';
+import { cleanStarAsk } from '../shared/starask.mjs';
 import { clockMinutes } from '../shared/clock.mjs';
 import { signRules, signDraw, isHostComputer } from './lib/hostkey.mjs';
 import { isDrawKey } from '../shared/modes.mjs';
@@ -1141,6 +1142,8 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
         gpuFallback: fallbackNotice(config.gpuFallback),
         nag: config.nag || null,
         nagOff: config.nagOff === true,
+        // the one-time "Star souldew on GitHub" question (shared/starask.mjs): days souldew was opened on, asked yet
+        starAsk: cleanStarAsk(config.starAsk),
         padNav: config.padNav !== false,
         ctrRenderer: validRenderer(config.ctrRenderer),
         ctrScale: validScale(config.ctrScale),
@@ -1176,7 +1179,7 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     const allowed = {};
     // No path-like keys here: emulatorPaths decides which program /launch runs, libraryFolders which folders are
     // scanned (set via /api/library/folders). Neither may be writable by a plain config POST.
-    for (const k of ['lang', 'onboarded', 'playerName', 'emulatorFor', 'lastRun', 'bootAnimation', 'sounds', 'shareScreen', 'shortcuts', 'controls', 'theme', 'pads', 'speedGuard', 'turboMax', 'fullTurbo', 'nativeCore', 'nativeEngine', 'gbLook', 'gpuBackend', 'gpuFallback', 'nag', 'nagOff', 'padNav', 'ctrRenderer', 'ctrScale', 'wholePixels', 'skin', 'launchAnimation', 'launchPace', 'launchClear', 'handheld', 'favourites', 'presence', 'usageCount', 'updateCheck', 'whatsNew', 'uiScale', 'uiScaleHint', 'ctrFfHintOff']) {
+    for (const k of ['lang', 'onboarded', 'playerName', 'emulatorFor', 'lastRun', 'bootAnimation', 'sounds', 'shareScreen', 'shortcuts', 'controls', 'theme', 'pads', 'speedGuard', 'turboMax', 'fullTurbo', 'nativeCore', 'nativeEngine', 'gbLook', 'gpuBackend', 'gpuFallback', 'nag', 'nagOff', 'starAsk', 'padNav', 'ctrRenderer', 'ctrScale', 'wholePixels', 'skin', 'launchAnimation', 'launchPace', 'launchClear', 'handheld', 'favourites', 'presence', 'usageCount', 'updateCheck', 'whatsNew', 'uiScale', 'uiScaleHint', 'ctrFfHintOff']) {
       if (k in body) allowed[k] = body[k];
     }
     // Discord Rich Presence (server/lib/discordactivity.mjs): on unless switched off
@@ -1197,6 +1200,12 @@ export function startServer({ port = 7373, host = '127.0.0.1', background = true
     if ('ctrFfHintOff' in allowed) allowed.ctrFfHintOff = allowed.ctrFfHintOff === true;
     // the joke license window (web/lib/nag.mjs): launch count + when it last showed, and its off switch
     if ('nagOff' in allowed) allowed.nagOff = allowed.nagOff === true;
+    // the "Star souldew on GitHub" question (shared/starask.mjs): its day count, and once asked it stays asked
+    if ('starAsk' in allowed) {
+      const was = cleanStarAsk(loadConfig().starAsk);
+      allowed.starAsk = cleanStarAsk(allowed.starAsk);
+      if (was.done) allowed.starAsk.done = true;
+    }
     if ('wholePixels' in allowed) allowed.wholePixels = allowed.wholePixels === true;
     // souldew+ look (web/lib/cosmetics): an id from the catalog – whether the account owns it is the page's business
     // (the pack is only there when it does); the config just must not hold anything but an id

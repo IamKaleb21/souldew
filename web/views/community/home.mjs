@@ -324,6 +324,7 @@ function PlayersTile({ lobbies, go }) {
 
 function ChannelsTile({ channels, go }) {
   const list = sortChannels(channels?.data?.channels || []).filter((c) => c.kind !== 'lfg');
+  if (channels?.data && !list.length) return null; // the Discord bridge is off: no chat channels, no tile
   const unread = list.reduce((s, c) => s + (Number(c.unread) || 0), 0);
   return html`<${Tile} id="channels" icon="chat" title=${t('hub.tab.channels', 'Channels')} onOpen=${() => go('channels')}
     meta=${html`${unread > 0 ? t('hub.home.unreadN', '{count} unread|{count} unread', { count: unread }) : t('hub.home.allRead', 'all read')} · <${HubIcon} name="discord" size=${12} />Discord`}>

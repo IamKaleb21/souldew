@@ -136,8 +136,11 @@ export function CommunityView() {
   const [notices, setNotices] = useState(false);
   const go = (next, extra = {}) => navigate('community', { tab: next, ...extra });
   const labels = TAB_LABEL();
-  const lit = shownTab(tab);
   const unread = unreadChannels(channels.data?.channels);
+  // Discord chat channels only while the server lists any (the bridge can be switched off server-side: then only lfg)
+  const hasChat = (channels.data?.channels || []).some((c) => c.kind !== 'lfg');
+  const shownTabs = SHOWN_TABS.filter((id) => id !== 'channels' || hasChat);
+  const lit = tab === 'channels' && channels.data && !hasChat ? 'home' : shownTab(tab);
   const unseen = Math.max(0, Number(me.data?.notices_unseen) || 0);
 
   const head = html`<div class="hb-top">
@@ -148,7 +151,7 @@ export function CommunityView() {
     ${tab !== 'players' && (ready || !signedIn) && html`<${TitleSearch} />`}
   </div>`;
   const tabs = html`<div class="tabs hb-tabs" role="tablist" aria-label=${t('nav.community', 'Community')} data-pad-tabs>
-    ${SHOWN_TABS.map((id) => html`<button type="button" role="tab" key=${id} class=${id === lit ? 'on' : ''} aria-selected=${id === lit} tabindex=${id === lit ? 0 : -1}
+    ${shownTabs.map((id) => html`<button type="button" role="tab" key=${id} class=${id === lit ? 'on' : ''} aria-selected=${id === lit} tabindex=${id === lit ? 0 : -1}
       onClick=${() => go(id)}>${labels[id]}${id === 'channels' && unread > 0 && html`<span class="count">${unread}</span>`}</button>`)}
   </div>`;
 
@@ -164,7 +167,7 @@ export function CommunityView() {
     const props = { params: p, me: hubMe, signedIn, channels, go };
     if (p.watch) body = html`<${WatchView} userId=${p.watch} onBack=${() => go(tab)} />`;
     else if (tab === 'feed') body = html`<nav class="pf-crumbs small hb-crumbs"><button type="button" class="hb-more" onClick=${() => go('home')}>${labels.home}</button><span aria-hidden="true">›</span><span>${t('hub.tk.allMoments', 'All moments')}</span></nav><${FeedTab} ...${props} />`;
-    else if (tab === 'channels') body = html`<${ChannelsTab} ...${props} />`;
+    else if (tab === 'channels' && (hasChat || !channels.data)) body = html`<${ChannelsTab} ...${props} />`;
     else if (tab === 'players') body = html`<${PlayersTab} ...${props} prefill=${jsonParam(p.prefill)} />`;
     else if (tab === 'templates') body = html`<${TemplatesTab} ...${props} />`;
     else if (tab === 'hof') body = html`<${HofTab} ...${props} />`;

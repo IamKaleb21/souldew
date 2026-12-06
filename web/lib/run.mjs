@@ -365,6 +365,7 @@ export function markDead(doc, manifest, area, { slot, cause = '', level = null, 
   if (p.state === 'dead') return false;
   const segment = levelCap(doc, manifest, slot || 'p1').boss?.key ?? null;
   const where = place?.name ? { gen: place.gen ?? null, id: place.id ?? null, name: String(place.name).slice(0, 40) } : null;
+  if (deathsUnlinked(doc, manifest)) return markOwnDead(doc, manifest, area, slot, { cause, level, killer, segment, where, feedId });
   // the challenge modes (shared/modes.mjs deathMarks): the roulette's pick, the bomb's carrier, a boss battle, a Random
   // link draw still to come – as this computer sees them now; an earlier death's marks (undone since) don't stay
   const { roulette: _r, bomb: _b, boss: _x, relink: _l, deadT: _t, ...rest } = p; // eslint-disable-line no-unused-vars
@@ -377,6 +378,35 @@ export function markDead(doc, manifest, area, { slot, cause = '', level = null, 
       : msg('feed.death', '{area}: the pair died', { area: { area } });
   feedMsg(doc, manifest, { type: 'death', slot, area, msg: text, cause: cause || null }, feedId);
   if (runMode(manifest) === 'nuzlocke' && rules(doc, manifest).deathless) failRun(doc, manifest, slot || 'p1', 'deathless', { area });
+  settleModes(doc, manifest);
+  spendLife(doc, manifest, slot, { area });
+  return true;
+}
+
+/** A SoulLink whose deaths aren't linked (rules.linkedDeaths false): each player's Pokémon dies on its own. */
+export const deathsUnlinked = (doc, manifest) => !!manifest && !isTogether(manifest) && slotsOf(manifest).length > 1 && rules(doc, manifest).linkedDeaths === false;
+
+/** Is `slot`'s Pokémon of `area` dead – its group's death (linked deaths), or its own (unlinked deaths)? */
+export const slotDead = (doc, area, slot) => doc.get(`pair:${area}`, null)?.state === 'dead' || !!encounter(doc, area, slot)?.dead;
+
+/**
+ * Unlinked deaths (deathsUnlinked): `slot`'s Pokémon of `area` dies – its own encounter carries the death, the partners'
+ * stay alive. Once no player has a living Pokémon there (every one dead, or never caught), the area's group is dead too:
+ * `pair:<area>` with `unlinked` – the deaths themselves are the encounters' (shared/lives.mjs deathsIn counts those).
+ * The challenge modes' marks aren't taken: they follow whole groups.
+ */
+function markOwnDead(doc, manifest, area, slot, { cause, level, killer, segment, where, feedId }) {
+  const e = encounter(doc, area, slot);
+  if (!slot || e?.outcome !== 'caught' || e.dead) return false;
+  const diedAt = Date.now();
+  // (`death`: what the area's group record holds for a linked death – the encounter's own fields stay as they are)
+  doc.set(`enc:${area}:${slot}`, { ...e, dead: true, diedAt, death: { cause, level, killer, segment, ...(where ? { place: where } : {}) } });
+  feedMsg(doc, manifest, { type: 'death', slot, area, msg: msg('feed.deathOwn', '{area}: {name} died', { area: { area }, name: { species: e.species } }), cause: cause || null }, feedId);
+  const slots = slotsOf(manifest);
+  if (slots.every((s) => { const x = encounter(doc, area, s); return !x || x.outcome !== 'caught' || x.dead; })) {
+    const p = doc.get(`pair:${area}`) || {};
+    doc.set(`pair:${area}`, { ...p, state: 'dead', unlinked: true, diedAt, cause, by: slot, level, killer, segment, ...(where ? { place: where } : {}) });
+  }
   settleModes(doc, manifest);
   spendLife(doc, manifest, slot, { area });
   return true;
@@ -739,6 +769,7 @@ export function logLivesRule(doc, manifest, by, r) {
 const switchLabels = (n) => ({
   missedDupes: msg('rules.missedDupes', 'Fled or knocked-out encounters count as dupes'),
   failKillsPair: n > 2 ? msg('rules.failGroup', 'A missed encounter costs the whole group') : msg('rules.fail', 'A missed encounter costs the whole pair'),
+  linkedDeaths: n > 2 ? msg('rules.linkedDeathsGroup', 'A death kills the whole group') : msg('rules.linkedDeaths', 'A death kills the whole pair'),
   shinyClause: msg('rules.shiny', 'Shiny clause: shinies may always be caught and stay unlinked'),
   levelCaps: msg('rules.caps', 'Check level caps'),
   hardCap: msg('rules.hardCap', 'Hard cap: no EXP at the cap'),
@@ -1008,9 +1039,11 @@ export function wipedSlot(doc, slots = ALL_SLOTS, manifest = Array.isArray(slots
     // (before the first Poké Balls a wiped team doesn't end the run – deaths of linked Pokémon still stand)
     if (beforeBalls(doc, manifest, slot)) continue;
     const p = live(doc, slot)?.party || [];
-    const dead = (m) => m.area && pairState(doc, m.area).state === 'dead';
+    // (the player's own Pokémon: with unlinked deaths a partner's death in the same area isn't this one's)
+    const dead = (m) => m.area && slotDead(doc, m.area, slot);
     if (!p.length || !p.every((m) => m.egg || dead(m) || (m.maxHp > 0 && m.hp === 0))) continue;
-    const last = Math.max(0, ...p.filter(dead).map((m) => doc.get(`pair:${m.area}`)?.diedAt || 0));
+    const diedAt = (m) => (doc.get(`pair:${m.area}`)?.state === 'dead' ? doc.get(`pair:${m.area}`).diedAt : encounter(doc, m.area, slot)?.diedAt) || 0;
+    const last = Math.max(0, ...p.filter(dead).map(diedAt));
     if (last && last > resumed) return slot;
   }
   return null;
@@ -1100,8 +1133,16 @@ function undoneDeath(doc, cause, manifest) {
  * the run goes on, too (see undoneDeath). A wipe or a "party" blackout went by the team's HP, not by the death mark:
  * those stay ended ("play on" is still there).
  */
-export function revive(doc, area, manifest) {
+export function revive(doc, area, manifest, slot = null) {
   const p = doc.get(`pair:${area}`) || {};
+  // unlinked deaths: `slot`'s own Pokémon comes back – the area's group too when it was dead (one of them lives again)
+  const own = slot ? encounter(doc, area, slot) : null;
+  if (own?.dead && deathsUnlinked(doc, manifest)) {
+    const { dead: _d, diedAt: _a, death: _x, ...alive } = own; // eslint-disable-line no-unused-vars
+    doc.batch({ [`enc:${area}:${slot}`]: alive, ...(p.state === 'dead' ? { [`pair:${area}`]: { ...p, state: 'alive', diedAt: null, cause: '' } } : {}) });
+    undoneDeath(doc, { area }, manifest);
+    return {};
+  }
   // Random link moved encounters for this death (shared/modes.mjs): they go back with it – unless a later draw moved
   // one of the same Pokémon again (that death first). { refused: 'later' } then, nothing changes.
   const back = manifest ? unlinkWrites(modeStateOf(doc, manifest), area) : {};
@@ -1910,7 +1951,7 @@ export function applySnapshot(doc, manifest, gen, slot, snap, { auto = true, rd 
         const { form: _old, ...rest } = k.enc; // eslint-disable-line no-unused-vars
         writes[`enc:${k.area}:${slot}`] = { ...(formChanged ? rest : k.enc), ...patch, ...(formChanged && m.form ? { form: m.form } : {}) };
       }
-      if (m.inParty && m.hp === 0 && m.maxHp > 0 && pairState(doc, k.area).state !== 'dead' && counts(m)) {
+      if (m.inParty && m.hp === 0 && m.maxHp > 0 && !slotDead(doc, k.area, slot) && counts(m)) {
         if (autoDeath) autoDead(k.area, m);
         else if (!held?.has(m.key)) alerts.push({ type: 'fainted', area: k.area, mon: m });
       }

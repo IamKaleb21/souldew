@@ -46,7 +46,14 @@ export function deathsIn(pairs, extras, { slots = null, encs = null } = {}) {
     const holders = slots.filter((s) => encs[`${area}:${s}`]?.outcome === 'caught');
     return holders.length === 1 ? holders[0] : by ?? null;
   };
-  for (const [area, p] of Object.entries(pairs || {})) if (p?.state === 'dead') out.push({ slot: fell(area, p.by), at: p.diedAt || 0, area });
+  // (unlinked deaths, rules.linkedDeaths false: each player's Pokémon died on its own – its encounter holds the death, the
+  // area's `unlinked` group record only says no one there is left)
+  for (const [area, p] of Object.entries(pairs || {})) if (p?.state === 'dead' && !p.unlinked) out.push({ slot: fell(area, p.by), at: p.diedAt || 0, area });
+  for (const [key, e] of Object.entries(encs || {})) {
+    if (!e?.dead) continue;
+    const cut = key.lastIndexOf(':');
+    out.push({ slot: key.slice(cut + 1), at: e.diedAt || 0, area: key.slice(0, cut) });
+  }
   for (const [extra, x] of Object.entries(extras || {})) if (x?.dead) out.push({ slot: extra.split(':')[0], at: x.diedAt || 0, extra });
   return out.sort((a, b) => a.at - b.at);
 }

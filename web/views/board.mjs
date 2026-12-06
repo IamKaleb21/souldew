@@ -9,7 +9,7 @@ import {
   progression, pairState, setEncounter, markDead, revive, markExtraDead, party, live, counts, checks, feedList, feed, feedText, causeText, msg, areaName, joinNames,
   players as getPlayers, rules as getRules, levelCap, dupeOf, resumeRun, slotsOf, encounter, openAreas, runStats, isNuzlocke, logRulesChange,
   stampLivesChange, allowedRulesPatch, hostSlotOf, canEditRules, lives as getLives, livesFor, lastWildAt, genOfRun, shinyNote, beforeBalls, linkCandidates, moveEncounter,
-  liveFresh, modeStateOf, capEstimateText,
+  liveFresh, modeStateOf, capEstimateText, slotDead, deathsUnlinked,
 } from '../lib/run.mjs';
 import { writeHostRules } from '../lib/hostrules.mjs';
 import { PartyPanel, PartyGrid, TeamColumns, unhatched } from './party.mjs';
@@ -369,11 +369,13 @@ function GroupRow({ area, mons, leads, onPick, marksOf }) {
   const slots = slotsOf(manifest);
   const st = area ? pairState(doc, area, slots).state : 'empty';
   const dead = st === 'dead';
+  // (unlinked deaths: each player's Pokémon of the area is dead or alive on its own)
+  const deadOf = (slot) => dead || (!!area && slotDead(doc, area, slot));
   // (the challenge modes' markers: the roulette's pick, the bomb – on every Pokémon of the group)
   const marks = marksOf && area && !dead ? marksOf(area) : [];
   const side = (slot) => {
     const mon = mons[slot];
-    return html`<${PartyPanel} mon=${mon} gen=${runData.gen} accent=${`var(--${slot})`} lead=${!!mon && leads[slot] === mon} dead=${dead}
+    return html`<${PartyPanel} mon=${mon} gen=${runData.gen} accent=${`var(--${slot})`} lead=${!!mon && leads[slot] === mon} dead=${deadOf(slot)}
       types=${mon && !mon.maxHp ? runData.types(mon.species, slot) : null} placeholder=${t('board.noMon', 'not in the team')} onPick=${onPick ? (m) => onPick(m, slot) : null} marks=${marks} />`;
   };
   const label = area ? areaName(doc, manifest, area) : t('board.unlinked', 'unassigned');
@@ -439,9 +441,10 @@ function LiveTab({ warnings }) {
   for (const s of slots) for (const m of teams[s]) if (m.area && !areas.includes(m.area)) areas.push(m.area);
   const rows = areas.map((area) => ({ area, mons: Object.fromEntries(slots.map((s) => [s, teams[s].find((m) => m.area === area)])) }));
   const unassigned = slots.flatMap((s) => teams[s].filter((m) => !m.area).map((m) => ({ mons: { [s]: m } })));
-  const deadPair = (m) => !!m.area && pairState(doc, m.area, slots).state === 'dead';
+  // (a team column's Pokémon: its own death – the same as its group's unless deaths are unlinked)
+  const deadPair = (m, s = slots[0]) => !!m.area && slotDead(doc, m.area, s);
   const marksAt = marksOfState(modeStateOf(doc, manifest));
-  const marksOf = (m) => (m?.area && !deadPair(m) ? marksAt(m.area) : []);
+  const marksOf = (m) => (m?.area && pairState(doc, m.area, slots).state !== 'dead' ? marksAt(m.area) : []);
   const areaOf = (m) => (m.area ? areaName(doc, manifest, m.area) : t('board.unlinked', 'unassigned'));
   // a team not read for a while (the player stopped, their tracking doesn't arrive – #58): the team as last seen, said so
   const staleNote = (s) => {
@@ -562,9 +565,9 @@ function RouteThread() {
   return html`<div class="route-thread" aria-hidden="true"><svg viewBox="0 0 70 24"><path class="s l" d="M5 12 C 15 4, 25 20, 35 12" /><path class="s r" d="M35 12 C 45 4, 55 20, 65 12" /></svg></div>`;
 }
 
-function MonButton({ enc, slot, right, onClick, label }) {
+function MonButton({ enc, slot, right, onClick, label, dead = false }) {
   const { runData } = useApp();
-  const cls = `mon ${right ? 'right' : ''} acc`;
+  const cls = `mon ${right ? 'right' : ''} acc ${dead ? 'mon-dead' : ''}`;
   const style = `--acc:var(--${slot})`;
   const aria = label ? { 'aria-label': label } : {};
   if (!enc) return html`<button class=${cls} style=${style} onClick=${onClick} ...${aria}><span class="faint small">${t('routes.add', '+ add encounter')}</span></button>`;
@@ -573,7 +576,8 @@ function MonButton({ enc, slot, right, onClick, label }) {
     <${Sprite} id=${enc.species} form=${enc.form} shiny=${enc.shiny} size=${40} gen=${runData.gen} />
     <span style="min-width:0"><b style="font-weight:500">${enc.nickname || speciesName(enc.species)}</b>
       <span class="tiny faint" style="display:block">${speciesFormName(enc.species, enc.form, runData.gen)}${enc.level ? ` · ${t('common.lv', 'Lv')}\u00a0${enc.level}` : ''}</span>
-      <${Types} types=${runData.types(enc.species, slot, enc.form || 0)} /></span>
+      <${Types} types=${runData.types(enc.species, slot, enc.form || 0)} />
+      ${dead && html`<span class="tiny" style="display:block;color:var(--bad, #c33)">${t('routes.dead', 'dead')}</span>`}</span>
   </button>`;
 }
 
@@ -590,7 +594,11 @@ function RoutesTab() {
   const { doc, manifest, me, toast } = useApp();
   // (Random link moved Pokémon for this death: a later death that involves them goes first – lib/run.mjs revive)
   const undoDeath = (area) => {
-    if (revive(doc, area, manifest)?.refused) toast({ kind: 'warn', title: t('routes.undoLater', 'Undo the later death first'), text: t('routes.undoLaterText', 'A Pokémon Random link moved for this death has died since or was moved again – undo that death first.') });
+    // (unlinked deaths: the latest of the players' own deaths there comes back)
+    const own = deathsUnlinked(doc, manifest)
+      ? slotsOf(manifest).filter((s) => encounter(doc, area, s)?.dead).sort((a, b) => (encounter(doc, area, b).diedAt || 0) - (encounter(doc, area, a).diedAt || 0))[0] || null
+      : null;
+    if (revive(doc, area, manifest, own)?.refused) toast({ kind: 'warn', title: t('routes.undoLater', 'Undo the later death first'), text: t('routes.undoLaterText', 'A Pokémon Random link moved for this death has died since or was moved again – undo that death first.') });
   };
   const [editing, setEditing] = useState(null);
   const [dying, setDying] = useState(null);
@@ -640,15 +648,17 @@ function RoutesTab() {
         const why = st.state === 'dead' ? (st.pair?.killer?.species ? t('routes.killedBy', 'fell to {foe}', { foe: killerText(st.pair.killer) }) : causeText(doc, manifest, st.pair?.cause)) : '';
         const cause = why ? ` · ${why}` : '';
         const waitingFor = slots.filter((s) => !st.encs[s]).map((s) => names[s].name);
+        // (unlinked deaths: the players whose own Pokémon here died while the others' live on)
+        const ownDead = st.state === 'dead' ? [] : slots.filter((s) => st.encs[s]?.dead);
+        const lost = ownDead.length ? ` · ${t('routes.lostBy', '{names}: dead', { names: joinNames(ownDead.map((s) => names[s].name)) })}` : '';
         const stateText = {
           empty: t('routes.open', 'open'),
           waiting: n > 2 ? t('routes.waitingFor', 'waiting for {names}', { names: joinNames(waitingFor) }) : t('routes.waiting', 'waiting for partner'),
           linked: t('routes.linked', 'linked'), failed: t('routes.failed', 'missed'), dead: t('routes.dead', 'dead'),
         }[st.state];
         const actions = html`<div class="row route-act" style="justify-content:flex-end">
-          ${st.state === 'dead'
-            ? html`<button class="btn small ghost" onClick=${() => undoDeath(item.key)}>${t('routes.undo', 'undo')}</button>`
-            : encs.some((e) => e?.outcome === 'caught') && html`<button class="btn small ghost" onClick=${() => setDying(item.key)}>${t('routes.died', 'died')}</button>`}
+          ${(st.state === 'dead' || ownDead.length > 0) && html`<button class="btn small ghost" onClick=${() => undoDeath(item.key)}>${t('routes.undo', 'undo')}</button>`}
+          ${st.state !== 'dead' && encs.some((e) => e?.outcome === 'caught' && !e.dead) && html`<button class="btn small ghost" onClick=${() => setDying(item.key)}>${t('routes.died', 'died')}</button>`}
         </div>`;
         const edit = (s) => () => setEditing({ area: item.key, slot: s });
         if (solo) {
@@ -662,10 +672,10 @@ function RoutesTab() {
           </div>`;
         }
         return html`<div class=${`route ${n > 2 ? 'grp' : ''} ${st.state} ${settled ? 'settled' : ''}`} key=${item.key}>
-          <div class="area-name"><strong>${item.name}</strong><span>${stateText}${cause}</span></div>
+          <div class="area-name"><strong>${item.name}</strong><span>${stateText}${lost}${cause}</span></div>
           ${n === 2
-            ? html`<${MonButton} enc=${st.encs.p1} slot="p1" onClick=${edit('p1')} /><${RouteThread} /><${MonButton} enc=${st.encs.p2} slot="p2" right onClick=${edit('p2')} />`
-            : slots.map((s) => html`<${MonButton} key=${s} enc=${st.encs[s]} slot=${s} onClick=${edit(s)} label=${`${names[s].name}: ${st.encs[s]?.outcome === 'missed' ? t('routes.missed', 'missed') : st.encs[s]?.species ? speciesName(st.encs[s].species) : t('routes.add', '+ add encounter')}`} />`)}
+            ? html`<${MonButton} enc=${st.encs.p1} slot="p1" dead=${ownDead.includes('p1')} onClick=${edit('p1')} /><${RouteThread} /><${MonButton} enc=${st.encs.p2} slot="p2" right dead=${ownDead.includes('p2')} onClick=${edit('p2')} />`
+            : slots.map((s) => html`<${MonButton} key=${s} enc=${st.encs[s]} slot=${s} dead=${ownDead.includes(s)} onClick=${edit(s)} label=${`${names[s].name}: ${st.encs[s]?.outcome === 'missed' ? t('routes.missed', 'missed') : st.encs[s]?.species ? speciesName(st.encs[s].species) : t('routes.add', '+ add encounter')}`} />`)}
           ${actions}
         </div>`;
       })}
@@ -784,23 +794,26 @@ function DeathModal({ area, onClose }) {
   // lives per player: the life comes off the player whose Pokémon fell – ask whose it was (it may not be yours).
   // Only caught Pokémon can fall: a missed encounter keeps its species for the log, but it was never in a team.
   // One holder: that's who fell (shared/lives.mjs deathsIn decides a death without `by` the same way).
-  const holders = slots.filter((s) => st.encs[s]?.outcome === 'caught' && st.encs[s].species);
-  const askWho = getLives(doc, manifest)?.pool === 'player' && holders.length > 1;
+  // (unlinked deaths: only the one who fell loses a Pokémon – ask whose it was, among the ones still alive)
+  const own = deathsUnlinked(doc, manifest);
+  const holders = slots.filter((s) => st.encs[s]?.outcome === 'caught' && st.encs[s].species && !st.encs[s].dead);
+  const askWho = (own || getLives(doc, manifest)?.pool === 'player') && holders.length > 1;
   const [fell, setFell] = useState(holders.includes(me) ? me : holders[0] || me);
   const by = askWho ? fell : holders.length === 1 ? holders[0] : me;
   const names = getPlayers(doc, manifest);
   return html`<${Modal} open=${true} onClose=${onClose}
-    title=${n === 1 ? t('death.titleSolo', '{area}: the Pokémon dies', { area: an }) : n > 2 ? t('death.titleGroup', '{area}: the group dies', { area: an }) : t('death.title', '{area}: the pair dies', { area: an })}
+    title=${n === 1 || own ? t('death.titleSolo', '{area}: the Pokémon dies', { area: an }) : n > 2 ? t('death.titleGroup', '{area}: the group dies', { area: an }) : t('death.title', '{area}: the pair dies', { area: an })}
     footer=${html`<button class="btn ghost" onClick=${onClose}>${t('common.cancel', 'Cancel')}</button>
       <button class="btn danger" onClick=${() => { markDead(doc, manifest, area, { slot: by, cause: cause.trim(), level: st.encs[by]?.level ?? null }); play('death', status?.config?.sounds !== false); onClose(); }}>
-        ${n === 1 ? t('death.confirmSolo', 'Send it to the graveyard') : n > 2 ? t('death.confirmGroup', 'Send all of them to the graveyard') : t('death.confirm', 'Send both to the graveyard')}</button>`}>
-    <div class="row" style="justify-content:center;gap:28px">${mons.map((e) => html`<div class="stack-s center"><${Sprite} id=${e.species} size=${72} gen=${runData.gen} /><span class="small">${e.nickname || speciesName(e.species)}</span></div>`)}</div>
-    <p class="muted">${n === 1 ? t('death.textSolo', 'This Pokémon is dead from now on – it may not be used again.')
+        ${n === 1 || own ? t('death.confirmSolo', 'Send it to the graveyard') : n > 2 ? t('death.confirmGroup', 'Send all of them to the graveyard') : t('death.confirm', 'Send both to the graveyard')}</button>`}>
+    <div class="row" style="justify-content:center;gap:28px">${(own ? mons.filter((e) => e === st.encs[by]) : mons).map((e) => html`<div class="stack-s center"><${Sprite} id=${e.species} size=${72} gen=${runData.gen} /><span class="small">${e.nickname || speciesName(e.species)}</span></div>`)}</div>
+    <p class="muted">${own ? t('death.textOwn', 'Only this Pokémon is dead from now on – the others from this area stay alive.')
+      : n === 1 ? t('death.textSolo', 'This Pokémon is dead from now on – it may not be used again.')
       : n > 2 ? t('death.textGroup', 'Every Pokémon of this group is dead from now on. The others are notified right away.')
         : t('death.text', 'Both Pokémon of this pair are dead from now on. Your partner is notified right away.')}</p>
     ${askWho && html`<div class="stack-s"><b class="small">${t('death.whoFell', 'Whose Pokémon fell?')}</b>
       <${Choice} label=${t('death.whoFell', 'Whose Pokémon fell?')} value=${fell} onChange=${setFell} options=${holders.map((s) => [s, names[s].name])} />
-      <span class="tiny faint">${t('death.whoFellHint', 'It costs that player a life – the others’ Pokémon only go with it.')}</span></div>`}
+      ${!own && html`<span class="tiny faint">${t('death.whoFellHint', 'It costs that player a life – the others’ Pokémon only go with it.')}</span>`}</div>`}
     <label class="field"><span>${t('death.cause', 'What happened? (optional)')}</span><input type="text" value=${cause} onInput=${(e) => setCause(e.target.value)} placeholder=${t('death.causePh', 'e.g. critical hit from Whitney’s Miltank')} /></label>
   <//>`;
 }
@@ -832,10 +845,11 @@ export function GravesTab({ readOnly = false }) {
   const { doc, manifest, runData, toast, me } = useApp();
   const slots = slotsOf(manifest);
   const solo = isNuzlocke(manifest);
-  const dead = progression(doc, manifest).filter((a) => a.kind === 'area' && pairState(doc, a.key, slots).state === 'dead');
+  // (unlinked deaths: an area where only some players' Pokémon died has a grave too – for those)
+  const dead = progression(doc, manifest).filter((a) => a.kind === 'area' && (pairState(doc, a.key, slots).state === 'dead' || slots.some((s) => encounter(doc, a.key, s)?.dead)));
   const [busy, setBusy] = useState(false);
   const l = live(doc, me);
-  const deadInTeam = (l?.party || []).filter((m) => m.area && pairState(doc, m.area, slots).state === 'dead');
+  const deadInTeam = (l?.party || []).filter((m) => m.area && slotDead(doc, m.area, me));
   if (readOnly && dead.length === 0) return html`<p class="small muted">${t('graves.empty', 'Nobody here yet')}</p>`;
   return html`<div class="stack-l">
     ${!readOnly && deadInTeam.length > 0 && manifest.watch?.watching && manifest.watch.graveyard !== false && html`<section class="panel stack">
@@ -856,8 +870,11 @@ export function GravesTab({ readOnly = false }) {
       ? html`<div class="panel empty-state"><${Icon} name="grave" size=${56} /><h2>${t('graves.empty', 'Nobody here yet')}</h2><p class="muted">${t('graves.emptyText', 'May it stay that way.')}</p></div>`
       : html`<div class=${`graves ${slots.length > 2 ? 'wide' : ''}`}>${dead.map((a) => {
         const st = pairState(doc, a.key, slots);
-        const mons = slots.map((s) => [s, st.encs[s]]).filter(([, e]) => e?.outcome === 'caught' && e.species);
-        const p = st.pair || {};
+        // own deaths (unlinked): only the dead ones lie here, the latest one's death tells what happened
+        const ownOnly = !(st.state === 'dead' && !st.pair?.unlinked);
+        const mons = slots.map((s) => [s, st.encs[s]]).filter(([, e]) => e?.outcome === 'caught' && e.species && (!ownOnly || e.dead));
+        const latest = ownOnly ? mons.map(([, e]) => e).sort((x, y) => (y.diedAt || 0) - (x.diedAt || 0))[0] : null;
+        const p = latest ? { ...latest.death, diedAt: latest.diedAt } : st.pair || {};
         const cause = causeText(doc, manifest, p.cause);
         const lv = p.level ?? (solo ? mons[0]?.[1]?.level : null);
         return html`<div class="grave">
@@ -868,7 +885,7 @@ export function GravesTab({ readOnly = false }) {
           ${p.killer?.species && html`<span class="grave-killer tiny"><${Sprite} id=${p.killer.species} size=${24} gen=${runData.gen} />${killerText(p.killer)}</span>`}
           ${cause && !p.killer?.species && html`<span class="tiny faint">${cause}</span>`}
           ${p.diedAt && html`<time class="tiny faint">${ago(p.diedAt)}</time>`}
-          ${!readOnly && html`<${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />`}
+          ${!readOnly && !ownOnly && html`<${ShareButton} event=${deathEvent(doc, manifest, a.key)} small />`}
         </div>`;
       })}</div>`}
   </div>`;

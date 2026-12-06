@@ -806,7 +806,9 @@ export function DeathAlert({ alert, onClose }) {
   const caught = (e) => (caughtSpecies(e) ? e : null); // (a missed one that knows its species didn't die)
   const mineEnc = caught(st.encs[me]);
   const by = caught(st.encs[alert.by]);
-  const cause = causeText(doc, manifest, st.pair?.cause);
+  // (an own death – unlinked deaths: the one who fell's encounter holds it, the others' Pokémon live on)
+  const own = !!alert.own;
+  const cause = causeText(doc, manifest, own ? st.encs[alert.by]?.death?.cause : st.pair?.cause);
   const n = slots.length;
   const sp = (e) => speciesName(e?.species);
   // the lives rule: what this death left of the pool it came off (the one who fell – theirs, or everyone's)
@@ -817,7 +819,10 @@ export function DeathAlert({ alert, onClose }) {
     : alert.by === me ? t('death.livesMine', 'You have {left} of {total} lives left.', lv)
       : t('death.livesOther', '{name} has {left} of {total} lives left.', { ...lv, name: names[alert.by]?.name || '' });
   let text;
-  if (n === 1) text = t('death.alertSolo', 'Your {mon} fell. Rest in peace.', { mon: mineEnc?.nickname || sp(mineEnc) });
+  if (own) {
+    text = byMe ? t('death.alertOwnMine', 'Your {mon} fell. The others’ Pokémon from this area live on.', { mon: by?.nickname || sp(by) })
+      : t('death.alertOwnOther', '{name}’s {mon} fell – your Pokémon from this area lives on.', { name: names[alert.by]?.name || '', mon: sp(by) });
+  } else if (n === 1) text = t('death.alertSolo', 'Your {mon} fell. Rest in peace.', { mon: mineEnc?.nickname || sp(mineEnc) });
   else if (n === 2) {
     const partner = names[othersOf(me, manifest)[0]].name;
     const theirs = caught(st.encs[othersOf(me, manifest)[0]]);
@@ -834,11 +839,11 @@ export function DeathAlert({ alert, onClose }) {
       : mineEnc?.species ? t('death.alertOtherGroup', '{name}’s {mon} fell – the whole group goes with it, your {mine} too.', { name, mon: sp(by), mine: sp(mineEnc) })
         : t('death.alertOtherGroupAlone', '{name}’s {mon} fell – this area’s group is lost for you too.', { name, mon: sp(by) });
   }
-  return html`<${Modal} open=${true} onClose=${onClose} title=${n === 1 ? t('death.alertTitleSolo', 'A Pokémon died') : n > 2 ? t('death.alertTitleGroup', 'A group died') : t('death.alertTitle', 'A pair died')}
-    footer=${html`<${ShareButton} event=${deathEvent(doc, manifest, alert.area)} /><button class="btn danger" onClick=${onClose}>${t('death.alertOk', 'Rest in peace')}</button>`}>
+  return html`<${Modal} open=${true} onClose=${onClose} title=${n === 1 || own ? t('death.alertTitleSolo', 'A Pokémon died') : n > 2 ? t('death.alertTitleGroup', 'A group died') : t('death.alertTitle', 'A pair died')}
+    footer=${html`${!own && html`<${ShareButton} event=${deathEvent(doc, manifest, alert.area)} />`}<button class="btn danger" onClick=${onClose}>${t('death.alertOk', 'Rest in peace')}</button>`}>
     <div class="death-alert">
       <div class=${`death-mons n${slots.length}`}>
-        ${slots.map((s) => caught(st.encs[s]) && html`<div class="death-mon" style=${`--acc:var(--${s})`}><${Sprite} id=${st.encs[s].species} size=${72} gen=${gen} /><span>${st.encs[s].nickname || sp(st.encs[s])}</span></div>`)}
+        ${slots.filter((s) => !own || s === alert.by).map((s) => caught(st.encs[s]) && html`<div class="death-mon" style=${`--acc:var(--${s})`}><${Sprite} id=${st.encs[s].species} size=${72} gen=${gen} /><span>${st.encs[s].nickname || sp(st.encs[s])}</span></div>`)}
       </div>
       <p class="death-text">${text}</p>
       <p class="small muted">${areaName(doc, manifest, alert.area)}${cause ? ` · ${cause}` : ''}</p>

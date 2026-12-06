@@ -33,6 +33,9 @@ export const DEFAULT_RULES = {
   // cap"). Off unless the host switches it on; runs from before it have none.
   hardCap: false,
   failKillsPair: true,
+  // a SoulLink's deaths: true – one Pokémon dying kills its linked partners from the same area (the classic rule);
+  // false – only that player's Pokémon dies, the area is dead once every player's Pokémon there died (web/lib/run.mjs)
+  linkedDeaths: true,
   autoAssign: true,
   autoDeath: true,
   sounds: true,

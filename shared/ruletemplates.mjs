@@ -48,6 +48,7 @@ const cheatSet = (v) => v === 'all' || (typeof v === 'string' && v.length > 0 &&
 const VALID = {
   soullink: {
     typeClause: oneOf('off', 'party', 'global'), dupes: oneOf('off', 'player', 'both'), gifts: oneOf('area', 'free'), levelCaps: bool,
+    linkedDeaths: bool,
   },
   nuzlocke: {
     typeClause: oneOf('off', 'party'), dupes: oneOf('off', 'species', 'line'), gifts: oneOf('area', 'free', 'banned'),

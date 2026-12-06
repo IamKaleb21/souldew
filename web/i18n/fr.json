@@ -5823,5 +5823,15 @@
   "hub.ob.tomorrowAt": "demain, {time}",
   "hub.err.termsOutdated": "Les conditions d’utilisation viennent de changer. Lis la nouvelle version et accepte-la à nouveau.",
   "hub.rep.help": "Quelque chose t’inquiète ou te blesse ? Parles-en à quelqu’un de confiance. Aide gratuite et indépendante en Allemagne :",
-  "hub.rep.emergency": "En cas d’urgence : 112."
+  "hub.rep.emergency": "En cas d’urgence : 112.",
+  "death.alertOwnMine": "Ton {mon} est tombé. Les Pokémon des autres de cette zone restent en vie.",
+  "death.alertOwnOther": "Le {mon} de {name} est tombé – ton Pokémon de cette zone reste en vie.",
+  "death.textOwn": "Seul ce Pokémon est mort désormais – les autres de cette zone restent en vie.",
+  "feed.deathOwn": "{area} : {name} est mort",
+  "routes.lostBy": "{names} : mort",
+  "rules.linkedDeaths": "Une mort coûte toute la paire",
+  "rules.linkedDeathsGroup": "Une mort coûte tout le groupe",
+  "rules.linkedDeathsHint": "Désactivé : seul le Pokémon K.O. meurt – les autres de cette zone restent en vie.",
+  "rules.sumLinkedDeaths": "Une mort coûte la paire",
+  "rules.sumLinkedDeathsGroup": "Une mort coûte le groupe"
 }

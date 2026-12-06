@@ -18,7 +18,7 @@ export function ruleLabel(id) {
     typeClause: t('rules.type', 'Type rule'), gifts: t('nzr.gifts', 'Gifts & eggs'), linkTrades: t('tpl.ruleTrades', 'Trades between us'),
     linkBattles: t('tpl.ruleBattles', 'Battles between us'), linkBattleDeaths: t('tpl.ruleBattleDeaths', 'Link battle deaths count'), linkWagers: t('tpl.ruleWagers', 'Wagers'),
     linkWagerCap: t('tpl.ruleWagerCap', 'Wager limit'), raids: t('tpl.ruleRaids', 'Raids'), raidDeaths: t('tpl.ruleRaidDeaths', 'Raid deaths count'),
-    clock: t('tpl.ruleClock', 'Game clock'), failKillsPair: t('tpl.ruleFailKills', 'Missed encounter costs the pair'), deathless: t('nzr.deathless', 'Deathless'),
+    clock: t('tpl.ruleClock', 'Game clock'), failKillsPair: t('tpl.ruleFailKills', 'Missed encounter costs the pair'), linkedDeaths: t('rules.sumLinkedDeaths', 'A death kills the pair'), deathless: t('nzr.deathless', 'Deathless'),
     blackout: t('nzr.blackout', 'Blackout'), statics: t('nzr.statics', 'Static encounters'), nicknames: t('nzr.nicknames', 'Nickname every catch'),
     noBattleItems: t('nzr.noItems', 'No items in battle'), setMode: t('nzr.setMode', '“Set” battle style'), centerLimit: t('nz.centers', 'Pokémon Center limit'),
     cheats: t('nzr.cheatsAll', 'Allow cheats'), cheatSet: t('rules.cheatSet', 'Allowed cheats'), lives: t('lives.title', 'Lives'), livesPool: t('lives.title', 'Lives'),

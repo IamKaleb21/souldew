@@ -5823,5 +5823,15 @@
   "hub.ob.tomorrowAt": "mañana, {time}",
   "hub.err.termsOutdated": "Las condiciones de uso acaban de cambiar. Lee la nueva versión y vuelve a aceptarla.",
   "hub.rep.help": "¿Algo te preocupa o te hace daño? Habla con alguien de confianza. Ayuda gratuita e independiente en Alemania:",
-  "hub.rep.emergency": "En caso de emergencia: 112."
+  "hub.rep.emergency": "En caso de emergencia: 112.",
+  "death.alertOwnMine": "Tu {mon} ha caído. Los Pokémon de los demás de esta zona siguen vivos.",
+  "death.alertOwnOther": "El {mon} de {name} ha caído – tu Pokémon de esta zona sigue vivo.",
+  "death.textOwn": "Solo este Pokémon queda muerto desde ahora – los demás de esta zona siguen vivos.",
+  "feed.deathOwn": "{area}: {name} ha muerto",
+  "routes.lostBy": "{names}: muerto",
+  "rules.linkedDeaths": "Una muerte acaba con toda la pareja",
+  "rules.linkedDeathsGroup": "Una muerte acaba con todo el grupo",
+  "rules.linkedDeathsHint": "Desactivado: solo muere el Pokémon que se debilitó – los demás de esa zona siguen vivos.",
+  "rules.sumLinkedDeaths": "Una muerte acaba con la pareja",
+  "rules.sumLinkedDeathsGroup": "Una muerte acaba con el grupo"
 }

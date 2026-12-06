@@ -5823,5 +5823,15 @@
   "hub.ob.tomorrowAt": "morgen, {time}",
   "hub.err.termsOutdated": "Die Nutzungsbedingungen haben sich gerade geändert. Bitte lies die neue Fassung und nimm sie erneut an.",
   "hub.rep.help": "Belastet oder verletzt dich etwas? Sprich mit jemandem, dem du vertraust. Kostenlose, unabhängige Hilfe in Deutschland:",
-  "hub.rep.emergency": "Im Notfall: 112."
+  "hub.rep.emergency": "Im Notfall: 112.",
+  "death.alertOwnMine": "Dein {mon} ist gefallen. Die Pokémon der anderen aus diesem Gebiet leben weiter.",
+  "death.alertOwnOther": "{name}s {mon} ist gefallen – dein Pokémon aus diesem Gebiet lebt weiter.",
+  "death.textOwn": "Nur dieses Pokémon ist ab jetzt tot – die anderen aus diesem Gebiet bleiben am Leben.",
+  "feed.deathOwn": "{area}: {name} ist gestorben",
+  "routes.lostBy": "{names}: tot",
+  "rules.linkedDeaths": "Ein Tod kostet das ganze Paar",
+  "rules.linkedDeathsGroup": "Ein Tod kostet die ganze Gruppe",
+  "rules.linkedDeathsHint": "Aus: nur das besiegte Pokémon stirbt – die anderen aus diesem Gebiet bleiben am Leben.",
+  "rules.sumLinkedDeaths": "Ein Tod kostet das Paar",
+  "rules.sumLinkedDeathsGroup": "Ein Tod kostet die Gruppe"
 }

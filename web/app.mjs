@@ -734,20 +734,32 @@ function App() {
         if (k.startsWith('pair:')) {
           const p = doc.get(k);
           const id = `${k}:${p?.diedAt}`;
-          if (p?.state === 'dead' && p.diedAt && age(p.diedAt) < 120000 && !shownDeaths.current.has(id)) {
+          // (`unlinked`: every player's own death there was told already – below)
+          if (p?.state === 'dead' && !p.unlinked && p.diedAt && age(p.diedAt) < 120000 && !shownDeaths.current.has(id)) {
             shownDeaths.current.add(id);
             setDeathAlert({ area: k.slice(5), by: p.by || othersOf(me, manifest)[0] || me });
             sfx('death');
           }
         }
+        // Unlinked deaths: one player's own Pokémon died – the others' from that area live on.
+        if (k.startsWith('enc:')) {
+          const e = doc.get(k);
+          const id = `${k}:${e?.diedAt}`;
+          if (e?.dead && e.diedAt && age(e.diedAt) < 120000 && !shownDeaths.current.has(id)) {
+            shownDeaths.current.add(id);
+            const cut = k.lastIndexOf(':');
+            setDeathAlert({ area: k.slice(4, cut), by: k.slice(cut + 1), own: true });
+            sfx('death');
+          }
+        }
         // The lives rule: a death left few lives in its pool – a quiet warning for everyone, once per death.
-        if (k.startsWith('pair:') || k.startsWith('extra:')) {
+        if (k.startsWith('pair:') || k.startsWith('extra:') || k.startsWith('enc:')) {
           const v = doc.get(k);
-          const at = (k.startsWith('pair:') ? v?.state === 'dead' : v?.dead) ? v.diedAt : 0;
+          const at = (k.startsWith('pair:') ? v?.state === 'dead' && !v.unlinked : v?.dead) ? v.diedAt : 0;
           const id = `lives:${k}:${at}`;
           if (at && age(at) < 120000 && !shownDeaths.current.has(id)) {
             shownDeaths.current.add(id);
-            const slot = k.startsWith('pair:') ? v.by : k.split(':')[1];
+            const slot = k.startsWith('pair:') ? v.by : k.startsWith('enc:') ? k.slice(k.lastIndexOf(':') + 1) : k.split(':')[1];
             const pool = livesFor(doc, manifest, slot);
             // (none left: the run is over – that notice says it)
             if (pool?.low) {

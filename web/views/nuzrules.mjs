@@ -338,6 +338,8 @@ export function SoulLinkRules({ value: r, onChange, players: n = 2, variant = 'b
   const checks = [
     check('failKillsPair', n > 2 ? t('rules.failGroup', 'A missed encounter costs the whole group') : t('rules.fail', 'A missed encounter costs the whole pair'),
       variant === 'wizard' ? (n > 2 ? t('rules.failHintGroup', 'Fled or knocked out: the others’ Pokémon from that area may not be used either.') : t('rules.failHint', 'Fled or knocked out: your partner’s Pokémon from that area may not be used either.')) : null),
+    check('linkedDeaths', n > 2 ? t('rules.linkedDeathsGroup', 'A death kills the whole group') : t('rules.linkedDeaths', 'A death kills the whole pair'),
+      variant === 'wizard' ? t('rules.linkedDeathsHint', 'Off: only the Pokémon that fainted dies – the others from that area stay alive.') : null),
     check('shinyClause', t('rules.shiny', 'Shiny clause: shinies may always be caught and stay unlinked')),
     check('levelCaps', t('rules.caps', 'Check level caps'), variant === 'wizard' ? t('rules.capsHint', 'Warns when a Pokémon is above the next boss’s ace level.') : null),
     r.levelCaps && html`<div class="rule-sub">${check('hardCap', hardCapLabel(), hardCapHint())}</div>`,
@@ -458,6 +460,7 @@ export function RulesSummary({ rules: r, players: n = 2 }) {
     [t('rules.type', 'Type rule'), pick(typeOptions(n), r.typeClause)],
     [t('rules.dupes', 'Dupes clause'), r.dupes !== 'off' && r.missedDupes ? `${pick(dupesOptions(n), r.dupes)} · ${t('rules.sumMissedToo', 'fled ones count too')}` : pick(dupesOptions(n), r.dupes)],
     [n > 2 ? t('rules.sumFailGroup', 'Missed encounter costs the group') : t('rules.sumFail', 'Missed encounter costs the pair'), on(r.failKillsPair)],
+    [n > 2 ? t('rules.sumLinkedDeathsGroup', 'A death kills the group') : t('rules.sumLinkedDeaths', 'A death kills the pair'), on(r.linkedDeaths !== false)],
     [t('nzr.shiny', 'Shiny clause'), on(r.shinyClause)],
     [t('nzr.gifts', 'Gifts & eggs'), pick(giftOptions(), r.gifts === 'free' ? 'free' : 'area')],
     [t('nzr.caps', 'Level caps'), r.levelCaps && r.hardCap === true ? t('rules.sumHardCap', 'On · hard cap') : on(r.levelCaps)],

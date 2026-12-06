@@ -365,7 +365,8 @@ test('"play on" after running out: settling doesn\'t end the run again – the n
 test('lives per player: the death dialog asks only among the players who caught something there (a missed encounter fell nowhere)', () => {
   const board = readFileSync(new URL('../web/views/board.mjs', import.meta.url), 'utf8');
   const modal = board.slice(board.indexOf('function DeathModal'), board.indexOf('function AddArea'));
-  assert.match(modal, /const holders = slots\.filter\(\(s\) => st\.encs\[s\]\?\.outcome === 'caught' && st\.encs\[s\]\.species\);/);
+  // (unlinked deaths: a Pokémon already dead on its own fell before – it isn't asked about again)
+  assert.match(modal, /const holders = slots\.filter\(\(s\) => st\.encs\[s\]\?\.outcome === 'caught' && st\.encs\[s\]\.species && !st\.encs\[s\]\.dead\);/);
   assert.match(modal, /const by = askWho \? fell : holders\.length === 1 \? holders\[0\] : me;/);
   // a death the app marks without a known player (an old app): the count goes by the encounters, as the dialog does
   const d = mkDoc({ lives: 1, livesPool: 'player' });

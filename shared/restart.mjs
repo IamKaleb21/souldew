@@ -33,6 +33,13 @@ export function baseRomsFor(m, roms, rootOf = null) {
   const ofMate = (exclude) => (mate ? (roms || []).filter((r) => !exclude.includes(r) && unpatched(r) && rootOf(r.gameId) === mate) : []);
   if (crc) {
     const exact = (roms || []).filter((r) => String(r.crc || '').toUpperCase() === crc);
+    // a catalog hack from a pre-patched ROM: any copy recognised as the same hack – each player may have randomized
+    // theirs on their own (another seed, another CRC); the identical file first
+    if (hackOwnCopyJoin(m)) {
+      // (the hack's own base game – never the pair's other title)
+      const sameGame = (r) => !m.game.id || (rootOf ? rootOf(r.gameId) === rootOf(m.game.id) : r.gameId === m.game.id);
+      return [...exact, ...(roms || []).filter((r) => !exact.includes(r) && !r.customHack && r.hackId === m.game.hackId && sameGame(r))];
+    }
     // Everybody plays their own game, so a plain run (no randomizer, no patch) works with any release of it: Rev 0 or
     // Rev 1, another region or language – and with the other title of a pair (HeartGold for a SoulSilver run). So does
     // a randomized run where every player has their own world (built from that player's own copy, the host's settings
@@ -58,6 +65,15 @@ export function baseRomsFor(m, roms, rootOf = null) {
  */
 export function needsIdenticalRom(m) {
   return !!(m?.randomizer?.enabled || m?.patch || m?.game?.hackId || m?.game?.hackName);
+}
+
+/**
+ * A catalog ROM hack played from an already-patched ROM (no patch file, not randomized by souldew): every player may
+ * join with their own copy of that hack – the same hackId, recognised by its header – e.g. randomized outside souldew
+ * with a seed of their own. A hack from a patch file, or one the catalog doesn't know, still needs the very same bytes.
+ */
+export function hackOwnCopyJoin(m) {
+  return !!(m?.game?.hackId && !m.patch && !m.randomizer?.enabled);
 }
 
 /** A ROM hack or patch file: only the very same patched game fits – never another edition, randomized or not. */

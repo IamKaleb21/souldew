@@ -140,6 +140,23 @@ test('a run of an already-patched hack: the hack in the manifest, joiners need t
   rmSync(file);
 });
 
+test('a catalog hack played from a pre-patched ROM: joiners may bring their own copy of the same hack (own randomization)', () => {
+  const run = { base: { crc: 'AAAA0001' }, game: { id: 'pokemon-black-2', hackId: 'boundless-black-2' } };
+  const host = { id: 'h', crc: 'AAAA0001', gameId: 'pokemon-black-2', hackId: 'boundless-black-2' };
+  const mine = { id: 'm', crc: 'BBBB0002', gameId: 'pokemon-black-2', hackId: 'boundless-black-2' };
+  const other = { id: 'o', crc: 'CCCC0003', gameId: 'pokemon-black-2', hackId: 'some-other-hack' };
+  const vanilla = { id: 'v', crc: 'DDDD0004', gameId: 'pokemon-black-2' };
+  const custom = { id: 'c', crc: 'EEEE0005', gameId: 'pokemon-black-2', customHack: true, hackId: 'boundless-black-2' };
+  const rootOf = (id) => id;
+  assert.deepEqual(baseRomsFor(run, [vanilla, other, mine], rootOf), [mine], 'the same hack, another file: its own randomization');
+  assert.deepEqual(baseRomsFor(run, [mine, host], rootOf), [host, mine], 'the identical file first');
+  assert.deepEqual(baseRomsFor(run, [vanilla, other, custom], rootOf), [], 'never the plain game, another hack or a hand-marked one');
+  assert.deepEqual(baseRomsFor(run, [mine]), [mine], 'a restart (no rootOf) too');
+  // a hack from a patch file, or one the catalog doesn't know: still only the very same bytes
+  assert.deepEqual(baseRomsFor({ ...run, patch: { name: 'x.bps' } }, [mine], rootOf), []);
+  assert.deepEqual(baseRomsFor({ base: run.base, game: { id: 'pokemon-black-2', hackName: 'Mine' } }, [{ ...mine, hackId: undefined, customHack: true }], rootOf), []);
+});
+
 test('every new message has a German translation (and the other languages)', () => {
   const keys = ['lib.hackSuggest', 'lib.hackLink', 'lib.hackNotIt', 'lib.isHack', 'lib.isHackHint', 'lib.hackPick', 'lib.hackOther', 'lib.hackOtherName', 'lib.hackSave',
     'lib.hackLinked', 'lib.hackLinkedText', 'lib.hackLinkedOther', 'lib.hackLinkFailed', 'lib.hackMarked', 'lib.hackMarkedOther', 'lib.hackUndo', 'lib.otherCopies', 'err.badRomHack'];

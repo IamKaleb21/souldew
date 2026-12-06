@@ -5833,5 +5833,7 @@
   "rules.linkedDeathsGroup": "Una morte costa l’intero gruppo",
   "rules.linkedDeathsHint": "Disattivato: muore solo il Pokémon esausto – gli altri di questa zona restano in vita.",
   "rules.sumLinkedDeaths": "Una morte costa la coppia",
-  "rules.sumLinkedDeathsGroup": "Una morte costa il gruppo"
+  "rules.sumLinkedDeathsGroup": "Una morte costa il gruppo",
+  "join.missingHack": "Questa partita è la ROM hack {hack}: aggiungi prima la tua copia alla libreria – la tua randomizzazione va bene.",
+  "join.otherHackCopy": "La tua copia dell’hack non è il file dell’host ({host}) – nessun problema: ognuno gioca la propria copia, randomizzata o no."
 }

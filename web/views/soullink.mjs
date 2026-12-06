@@ -10,7 +10,7 @@ import { PRESETS, DEFAULT_VALUES, localizeRandomizer, randomSeed, sameSettings, 
 import { Cart, coverOf } from './library.mjs';
 import { RestartModal } from './restart.mjs';
 import { mySlotIn } from '../lib/restart.mjs';
-import { numberedName, baseRomsFor, needsIdenticalRom, pairJoin, joinGameId, isHackRun, ownWorldJoin, sharedSeedOf } from '/shared/restart.mjs';
+import { numberedName, baseRomsFor, needsIdenticalRom, pairJoin, joinGameId, isHackRun, ownWorldJoin, sharedSeedOf, hackOwnCopyJoin } from '/shared/restart.mjs';
 import { pairMate } from '/shared/pair-titles.mjs';
 import { ALL_SLOTS, slotsOf, runMode, runSection, othersOf, defaultRunName } from '/shared/slots.mjs';
 import { NewTogether, TogetherJoinStep, TogetherBoard, TogetherIntro } from './playtogether.mjs';
@@ -1259,10 +1259,13 @@ function JoinRun() {
         ${pair && html`<p class="small"><span class="chip ok">${t('join.pairChip', 'Other edition')}</span> ${pair.randomized
           ? t('join.pairRando', 'You play {yours} with the host’s randomizer settings – your world is your own.', { yours: titleOf(pair.yours) })
           : t('join.pairTitle', 'You play {yours}, the host plays {host} – that’s fine: everyone catches in their own game.', { yours: titleOf(pair.yours), host: titleOf(pair.host) })}</p>`}
-        ${otherRelease && !pair && html`<p class="small muted">${pack.randomizer?.enabled
+        ${otherRelease && !pair && html`<p class="small muted">${hackOwnCopyJoin(pack)
+          ? t('join.otherHackCopy', 'Your copy of the hack isn’t the host’s file ({host}) – that’s fine: everyone plays their own copy, randomized or not.', { host: `CRC32 ${baseCrc}` })
+          : pack.randomizer?.enabled
           ? t('join.otherReleaseRando', 'Another release than the host’s ({host}) – you play it with the host’s randomizer settings, in a world of your own.', { host: releaseOf(baseCrc) || `CRC32 ${baseCrc}` })
           : t('join.otherRelease', 'Another release than the host’s ({host}) – that’s fine: everyone plays their own copy in this run.', { host: releaseOf(baseCrc) || `CRC32 ${baseCrc}` })}</p>`}`
-        : html`<p class="warning">${baseCrc && needsIdenticalRom(pack) && !ownWorldJoin(pack) ? t('join.missingExact', 'This run is {kind}, so everyone needs exactly the same release: {release}. Add it to your library first.', {
+        : html`<p class="warning">${baseCrc && hackOwnCopyJoin(pack) ? t('join.missingHack', 'This run is the ROM hack {hack}: add your copy of it to your library first – your own randomization is fine.', { hack: hackById(pack.game.hackId)?.name || pack.game.hackId })
+          : baseCrc && needsIdenticalRom(pack) && !ownWorldJoin(pack) ? t('join.missingExact', 'This run is {kind}, so everyone needs exactly the same release: {release}. Add it to your library first.', {
             kind: pack.patch || pack.game?.hackId || pack.game?.hackName ? t('join.kindPatched', 'a ROM hack') : t('join.kindRandom', 'randomized'), release: releaseOf(baseCrc) || `CRC32 ${baseCrc}` })
             + (ownReleases.length ? ' ' + t('join.youHave', 'You have: {list}.', { list: ownReleases.map((r) => releaseOf(r.crc) || r.name).join(', ') }) : '')
             + (ownMate ? ' ' + (isHackRun(pack) ? t('join.pairNeedsPlain', 'Your copy of {game} only fits a run without ROM hack.', { game: titleOf(mateId) })

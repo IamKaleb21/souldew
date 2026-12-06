@@ -5833,5 +5833,7 @@
   "rules.linkedDeathsGroup": "Une mort coûte tout le groupe",
   "rules.linkedDeathsHint": "Désactivé : seul le Pokémon K.O. meurt – les autres de cette zone restent en vie.",
   "rules.sumLinkedDeaths": "Une mort coûte la paire",
-  "rules.sumLinkedDeathsGroup": "Une mort coûte le groupe"
+  "rules.sumLinkedDeathsGroup": "Une mort coûte le groupe",
+  "join.missingHack": "Cette partie est le ROM hack {hack} : ajoute d’abord ta copie à ta bibliothèque – ta propre randomisation convient.",
+  "join.otherHackCopy": "Ta copie du hack n’est pas le fichier de l’hôte ({host}) – pas de souci : chacun joue sa propre copie, randomisée ou non."
 }

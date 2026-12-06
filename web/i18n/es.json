@@ -5833,5 +5833,7 @@
   "rules.linkedDeathsGroup": "Una muerte acaba con todo el grupo",
   "rules.linkedDeathsHint": "Desactivado: solo muere el Pokémon que se debilitó – los demás de esa zona siguen vivos.",
   "rules.sumLinkedDeaths": "Una muerte acaba con la pareja",
-  "rules.sumLinkedDeathsGroup": "Una muerte acaba con el grupo"
+  "rules.sumLinkedDeathsGroup": "Una muerte acaba con el grupo",
+  "join.missingHack": "Esta partida es el ROM hack {hack}: añade primero tu copia a tu biblioteca – tu propia randomización vale.",
+  "join.otherHackCopy": "Tu copia del hack no es el archivo del host ({host}) – no pasa nada: cada uno juega su propia copia, randomizada o no."
 }

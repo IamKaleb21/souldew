@@ -1,7 +1,7 @@
 // Run creation: patch once, randomize per player with fixed seeds, write manifest + run pack.
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, copyFileSync, rmSync, statSync, renameSync, linkSync, constants as fsConstants } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, copyFileSync, rmSync, statSync, renameSync, linkSync, openSync, readSync, closeSync, constants as fsConstants } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
-import { join, basename } from 'node:path';
+import { join, basename, extname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { RUNS_DIR } from './paths.mjs';
 import { preparePatchedRom, fileSha1 } from './roms.mjs';
@@ -12,8 +12,9 @@ import { diffRoms } from '../../shared/nds.mjs';
 import { catalog } from './library.mjs';
 import { writeFileAtomic, httpError, logLine } from './fsutil.mjs';
 import { ALL_SLOTS, MODES, slotsOf, defaultRunName } from '../../shared/slots.mjs';
-import { needsIdenticalRom, isHackRun, pairRandoOk, ownWorldJoin } from '../../shared/restart.mjs';
+import { needsIdenticalRom, isHackRun, pairRandoOk, ownWorldJoin, hackOwnCopyJoin } from '../../shared/restart.mjs';
 import { pairMate } from '../../shared/pair-titles.mjs';
+import { identifyRom, matchHackHeader } from '../../shared/romid.mjs';
 import { cleanShiny } from '../../shared/shiny.mjs';
 import { applyShiny } from './shiny.mjs';
 import { ctrFileReport } from './ctr.mjs';
@@ -292,6 +293,19 @@ export function isDiscordWebhook(url) {
  * Type checks for an imported run pack (it comes from the partner – untrusted). Returns the cleaned identity
  * fields { room, secret, name, createdAt, players, mode? }; throws a 400 for anything malformed.
  */
+/** Is the ROM file at `path` the catalog hack `hackId` – recognised by its header, as the library does? */
+function isHackFile(path, hackId) {
+  if (!hackId) return false;
+  try {
+    const fd = openSync(path, 'r');
+    const head = Buffer.alloc(0x200);
+    try { readSync(fd, head, 0, head.length, 0); } finally { closeSync(fd); }
+    return matchHackHeader(identifyRom(new Uint8Array(head), extname(path)), catalog())?.id === hackId;
+  } catch {
+    return false;
+  }
+}
+
 /** The name of a hack the catalog doesn't know, as a run keeps it (up to 80 characters, no control characters). */
 const hackNameOf = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '');
 
@@ -623,7 +637,8 @@ async function buildInto(opts, onLog, onProgress, bridge) {
       // or the other title of its pair (SoulSilver in a HeartGold run).
       // A randomized own-world run joined with another release or the other title builds that player's own world from
       // their copy.
-      const mustMatch = needsIdenticalRom(manifest) && !ownWorld;
+      // (a catalog hack from a pre-patched ROM: every player may bring their own copy – shared/restart.mjs hackOwnCopyJoin)
+      const mustMatch = needsIdenticalRom(manifest) && !ownWorld && !(hackOwnCopyJoin(manifest) && isHackFile(patched.path, manifest.game.hackId));
       const name = { name: player.name };
       onLog(manifest.outputs[slot].matchesFriend
         ? logLine('romMatches', `✔ The ROM for ${player.name} is byte-identical to your friend’s`, name)

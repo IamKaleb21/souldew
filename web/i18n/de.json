@@ -5833,5 +5833,7 @@
   "rules.linkedDeathsGroup": "Ein Tod kostet die ganze Gruppe",
   "rules.linkedDeathsHint": "Aus: nur das besiegte Pokémon stirbt – die anderen aus diesem Gebiet bleiben am Leben.",
   "rules.sumLinkedDeaths": "Ein Tod kostet das Paar",
-  "rules.sumLinkedDeathsGroup": "Ein Tod kostet die Gruppe"
+  "rules.sumLinkedDeathsGroup": "Ein Tod kostet die Gruppe",
+  "join.missingHack": "Dieser Run ist der ROM-Hack {hack}: füge zuerst deine Kopie zu deiner Bibliothek hinzu – deine eigene Randomisierung ist in Ordnung.",
+  "join.otherHackCopy": "Deine Kopie des Hacks ist nicht die Datei des Hosts ({host}) – kein Problem: Jeder spielt seine eigene Kopie, randomisiert oder nicht."
 }
